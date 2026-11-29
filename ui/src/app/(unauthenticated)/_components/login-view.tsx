@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { buildLocalizedPathname } from "@/i18n/config";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { brandFont } from "@/core/assets/fonts/brand-font";
-import { BrandScriptLogo } from "@core/components/base/brand-script-logo";
+import { BrandLogo } from "@core/components/base/brand-logo";
 import { Button } from "@/core/components/ui/button";
 import { cn } from "@/core/lib/utils";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/core/components/ui/form";
@@ -28,23 +28,23 @@ import { AuthCard, authInputClass, authLinkClass, authSubmitClass } from "./auth
 import { AuthStats } from "./auth-stats";
 import { SocialAuthButtons } from "./social-auth-buttons";
 
-/** "Pause Menu nedir?": ad yerine capraz el yazili logo. Ustteki yatay logodan ayrissin diye kucuk ve altta. */
+/** "Pause Menu nedir?": ad yerine yatay logo, soru kelimesi logonun harfleriyle ayni yazida ve boyda. */
 function AboutLink() {
     const t = useI18n();
     const locale = useCurrentLocale();
-    const word = cn(brandFont.className, "text-[17px] leading-none tracking-[0.02em] text-[#FBF6EA]");
+    const word = cn(brandFont.className, "text-[14px] leading-none tracking-[0.02em] text-[#FBF6EA]");
     const before = t("auth.aboutBefore");
 
     return (
         <Link
             href={buildLocalizedPathname("/about", locale)}
             aria-label={t("auth.aboutLabel")}
-            className="group mx-auto mt-4 flex w-fit items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] py-1.5 pr-3.5 pl-4 transition-colors hover:border-[#FF2E88]/50 hover:bg-white/[0.08]"
+            className="group mx-auto mt-4 flex w-fit items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] py-1.5 pr-2.5 pl-3 transition-colors hover:border-[#FF2E88]/50 hover:bg-white/[0.08]"
         >
             {before ? <span className={word}>{before}</span> : null}
-            <BrandScriptLogo tone="dark" className="h-7" />
+            <BrandLogo className="h-[13px]" />
             <span className={word}>{t("auth.aboutAfter")}</span>
-            <ArrowRight className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-[#FF2E88]" aria-hidden />
+            <ArrowRight className="size-3 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-[#FF2E88]" aria-hidden />
         </Link>
     );
 }

@@ -168,7 +168,7 @@ export const trMessages = {
     },
     auth: {
         aboutBefore: "",
-        aboutAfter: "nedir?",
+        aboutAfter: "NEDİR?",
         aboutLabel: "Pause Menu nedir?",
         loginTitle: "Giriş yap",
         loginEmailLabel: "E-posta veya kullanıcı adı",

@@ -167,7 +167,7 @@ export const enUSMessages = {
         madeForPlayers: "Your gaming community · Made for players",
     },
     auth: {
-        aboutBefore: "What is",
+        aboutBefore: "WHAT IS",
         aboutAfter: "?",
         aboutLabel: "What is Pause Menu?",
         loginTitle: "Log in",
