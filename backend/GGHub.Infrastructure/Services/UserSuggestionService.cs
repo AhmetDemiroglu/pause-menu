@@ -11,8 +11,15 @@ namespace GGHub.Infrastructure.Services
     /// <summary>
     /// "Tanıyor olabileceğin kişiler" önerileri.
     /// X'in who-to-follow hattına benzer şekilde çalışır:
-    /// aday kaynakları (friends-of-friends, zevk benzerliği, seni takip edenler, popülerlik)
-    /// -> ağırlıklı skorlama -> filtreler (engel, gizlilik, ban) -> top-N.
+    /// aday kaynakları (friends-of-friends, zevk benzerliği, seni takip edenler)
+    /// -> bağ yetmezse topluluk doldurması (popüler + günlük dönen rastgele profiller)
+    /// -> ağırlıklı skorlama -> top-N.
+    ///
+    /// Uygunluk filtresi (bot, gizli, banlı, silinmiş, engelli, zaten takip edilen) HER kaynağın
+    /// sorgusunun İÇİNDE, Take'ten ÖNCE uygulanır. Önceden en sonda uygulanıyordu: botlar
+    /// birbirini takip ettiği için bir bot takip eden yeni kullanıcının havuzu botlarla doluyor,
+    /// yeterli aday var sanılıp yedek kaynak atlanıyor, sonra botların hepsi elenince liste boş
+    /// kalıyordu. Hiç takipçisi olmayan üyeler de hiçbir kaynağa giremiyordu.
     /// </summary>
     public class UserSuggestionService : IUserSuggestionService
     {
@@ -20,6 +27,13 @@ namespace GGHub.Infrastructure.Services
         private readonly IMemoryCache _cache;
 
         private const int CandidatePoolPerSource = 60;
+
+        /// <summary>Dönen öneri sayısının tavanı; bağlı aday bunun altındaysa topluluk doldurması çalışır.</summary>
+        private const int MaxSuggestions = 30;
+
+        /// <summary>Topluluk doldurmasında "aramıza yeni katıldı" sayılan üyelik yaşı.</summary>
+        private const int NewMemberDays = 30;
+
         private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
 
         public UserSuggestionService(GGHubDbContext context, IMemoryCache cache)
@@ -48,116 +62,101 @@ namespace GGHub.Infrastructure.Services
 
         private async Task<List<SuggestedUserDto>> BuildSuggestionsAsync(int currentUserId)
         {
-            var followingIds = (await _context.Follows
+            // Önerilebilecek hesaplar. Botlar ayrı şeritte önerilir (AiClubService.GetSuggestedAgentsAsync):
+            // takipleri rıza istediği için kart ve akışı farklı. E-postası doğrulanmamış hesap hiç giriş
+            // yapmamış demektir (AuthService doğrulama ister); tohum hesaplar liderlikte de gösterilmez.
+            // Sadece Private elenir. "Followers" görünürlüklü hesaplar BİLEREK havuzda kalır: profilleri
+            // açılmasa da öneri kartındaki Takip Et butonu onlar için doğru keşif yolu (takip et -> profil
+            // açılır). Bu yüzden WhereVisibleTo KULLANILMAZ; erişilebilirlik aşağıda IsProfileAccessible
+            // bayrağıyla ifade edilir.
+            var eligible = _context.Users
                 .AsNoTracking()
-                .Where(f => f.FollowerId == currentUserId)
-                .Select(f => f.FolloweeId)
-                .ToListAsync()).ToHashSet();
-
-            var followerIds = (await _context.Follows
-                .AsNoTracking()
-                .Where(f => f.FolloweeId == currentUserId)
-                .Select(f => f.FollowerId)
-                .ToListAsync()).ToHashSet();
-
-            var blockedIds = (await _context.UserBlocks
-                .AsNoTracking()
-                .Where(b => b.BlockerId == currentUserId || b.BlockedId == currentUserId)
-                .Select(b => b.BlockerId == currentUserId ? b.BlockedId : b.BlockerId)
-                .ToListAsync()).ToHashSet();
-
-            bool IsExcluded(int userId) =>
-                userId == currentUserId || followingIds.Contains(userId) || blockedIds.Contains(userId);
+                .Where(u => u.Id != currentUserId &&
+                            !u.IsDeleted && !u.IsBanned && !u.IsAiAgent && !u.IsSeeded && u.IsEmailVerified &&
+                            u.ProfileVisibility != ProfileVisibilitySetting.Private &&
+                            !_context.Follows.Any(f => f.FollowerId == currentUserId && f.FolloweeId == u.Id))
+                .WhereNotBlockedWith(_context, currentUserId);
 
             // --- Kaynak 1: Friends-of-friends (takip ettiklerimin takip ettikleri) ---
-            var mutualCounts = new Dictionary<int, int>();
-            if (followingIds.Count > 0)
-            {
-                var fof = await _context.Follows
-                    .AsNoTracking()
-                    .Where(f => followingIds.Contains(f.FollowerId) &&
-                                f.FolloweeId != currentUserId &&
-                                !followingIds.Contains(f.FolloweeId))
-                    .GroupBy(f => f.FolloweeId)
-                    .Select(g => new { UserId = g.Key, Count = g.Count() })
-                    .OrderByDescending(x => x.Count)
-                    .Take(CandidatePoolPerSource)
-                    .ToListAsync();
+            // Yalnız insan takipler sayılır: "3 ortak takip" botlardan gelirse gerçek bir bağ değildir.
+            var mutualCounts = await eligible
+                .Select(u => new
+                {
+                    u.Id,
+                    Count = u.Followers.Count(f =>
+                        !f.Follower.IsAiAgent &&
+                        _context.Follows.Any(mine => mine.FollowerId == currentUserId && mine.FolloweeId == f.FollowerId))
+                })
+                .Where(x => x.Count > 0)
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Id)
+                .Take(CandidatePoolPerSource)
+                .ToDictionaryAsync(x => x.Id, x => x.Count);
 
-                foreach (var x in fof)
-                    mutualCounts[x.UserId] = x.Count;
-            }
-
-            // --- Kaynak 2: Zevk benzerliği (aynı oyunları değerlendiren / listeleyenler) ---
-            var myGameIds = (await _context.Reviews
+            // --- Kaynak 2: Zevk benzerliği (aynı oyunları değerlendirenler) ---
+            var myGameIds = await _context.Reviews
                 .AsNoTracking()
                 .Where(r => r.UserId == currentUserId)
                 .Select(r => r.GameId)
                 .Union(_context.UserListGames
                     .Where(ulg => ulg.UserList.UserId == currentUserId)
                     .Select(ulg => ulg.GameId))
-                .ToListAsync()).ToHashSet();
+                .ToListAsync();
 
             var sharedGameCounts = new Dictionary<int, int>();
             if (myGameIds.Count > 0)
             {
-                var tasteReviews = await _context.Reviews
+                sharedGameCounts = await _context.Reviews
                     .AsNoTracking()
-                    .Where(r => myGameIds.Contains(r.GameId) && r.UserId != currentUserId)
+                    .Where(r => myGameIds.Contains(r.GameId) && eligible.Any(u => u.Id == r.UserId))
                     .GroupBy(r => r.UserId)
                     .Select(g => new { UserId = g.Key, Count = g.Select(r => r.GameId).Distinct().Count() })
                     .OrderByDescending(x => x.Count)
+                    .ThenBy(x => x.UserId)
                     .Take(CandidatePoolPerSource)
-                    .ToListAsync();
-
-                foreach (var x in tasteReviews)
-                    sharedGameCounts[x.UserId] = x.Count;
+                    .ToDictionaryAsync(x => x.UserId, x => x.Count);
             }
 
             // --- Kaynak 3: Beni takip edenler (henüz geri takip etmediklerim) ---
-            var followsYouIds = followerIds.Where(id => !IsExcluded(id)).ToHashSet();
+            var followsYouIds = (await eligible
+                .Where(u => _context.Follows.Any(f => f.FollowerId == u.Id && f.FolloweeId == currentUserId))
+                .OrderBy(u => u.Id)
+                .Select(u => u.Id)
+                .Take(CandidatePoolPerSource)
+                .ToListAsync()).ToHashSet();
 
-            // Aday havuzu
             var candidateIds = mutualCounts.Keys
                 .Concat(sharedGameCounts.Keys)
                 .Concat(followsYouIds)
-                .Where(id => !IsExcluded(id))
-                .Distinct()
-                .ToList();
+                .ToHashSet();
 
-            // --- Kaynak 4 (fallback): platform genelinde en çok takip edilenler (cold start) ---
-            if (candidateIds.Count < 15)
+            // --- Topluluk doldurması: bağ yoksa ya da azsa liste yine dolar ---
+            // Yarısı en çok takip edilenler, kalanı günlük dönen rastgele üyeler. Rastgele sıra kullanıcı
+            // ve güne göre sabit: sayfa yenilenince kartlar zıplamaz, ertesi gün başka yüzler gelir.
+            var daySeed = (long)DateTime.UtcNow.DayOfYear * 31 + currentUserId * 17L;
+            if (candidateIds.Count < MaxSuggestions)
             {
-                var excluded = candidateIds.ToHashSet();
-                var popular = await _context.Follows
-                    .AsNoTracking()
-                    .GroupBy(f => f.FolloweeId)
-                    .Select(g => new { UserId = g.Key, Count = g.Count() })
-                    .OrderByDescending(x => x.Count)
-                    .Take(CandidatePoolPerSource)
-                    .ToListAsync();
+                candidateIds.UnionWith(await eligible
+                    .Where(u => u.Followers.Any(f => !f.Follower.IsAiAgent))
+                    .OrderByDescending(u => u.Followers.Count(f => !f.Follower.IsAiAgent))
+                    .ThenBy(u => u.Id)
+                    .Select(u => u.Id)
+                    .Take(MaxSuggestions)
+                    .ToListAsync());
 
-                candidateIds.AddRange(popular
-                    .Where(x => !IsExcluded(x.UserId) && !excluded.Contains(x.UserId))
-                    .Select(x => x.UserId));
+                candidateIds.UnionWith(await eligible
+                    .OrderBy(u => (u.Id * 7919L + daySeed * 104729L) % 10007L)
+                    .ThenBy(u => u.Id)
+                    .Select(u => u.Id)
+                    .Take(CandidatePoolPerSource)
+                    .ToListAsync());
             }
 
             if (candidateIds.Count == 0) return new List<SuggestedUserDto>();
 
             // Aday kullanıcı kayıtları + takipçi sayıları (tek batch)
-            var users = await _context.Users
-                .AsNoTracking()
-                .Where(u => candidateIds.Contains(u.Id) &&
-                            !u.IsDeleted && !u.IsBanned &&
-                            // Botlar ayri bir seritte onerilir (AiClubService.GetSuggestedAgentsAsync):
-                            // takipleri riza istedigi icin kart ve akisi farkli.
-                            !u.IsAiAgent &&
-                            // Sadece Private elenir. "Followers" gorunurluklu hesaplar BILEREK
-                            // havuzda kalir: profilleri acilmasa da oneri kartindaki Takip Et
-                            // butonu onlar icin dogru kesif yolu (takip et -> profil acilir).
-                            // Bu yuzden burada WhereVisibleTo KULLANILMAZ; erisilebilirlik
-                            // asagida IsProfileAccessible bayragiyla ifade edilir.
-                            u.ProfileVisibility != ProfileVisibilitySetting.Private)
+            var users = await eligible
+                .Where(u => candidateIds.Contains(u.Id))
                 .Select(u => new
                 {
                     u.Id,
@@ -166,31 +165,42 @@ namespace GGHub.Infrastructure.Services
                     u.FirstName,
                     u.LastName,
                     u.ProfileVisibility,
-                    u.IsAiAgent,
-                    FollowerCount = u.Followers.Count
+                    u.CreatedAt,
+                    HasBio = u.Bio != null && u.Bio != "",
+                    FollowerCount = u.Followers.Count,
+                    HumanFollowerCount = u.Followers.Count(f => !f.Follower.IsAiAgent)
                 })
                 .ToListAsync();
 
-            var suggestions = users
+            var newSince = DateTime.UtcNow.AddDays(-NewMemberDays);
+
+            return users
                 .Select(u =>
                 {
                     var mutual = mutualCounts.GetValueOrDefault(u.Id);
                     var shared = sharedGameCounts.GetValueOrDefault(u.Id);
                     var followsYou = followsYouIds.Contains(u.Id);
+                    var isNew = u.CreatedAt >= newSince;
 
-                    var score = mutual * 3.0
-                              + shared * 2.0
-                              + (followsYou ? 2.5 : 0.0)
-                              + Math.Log10(u.FollowerCount + 1) * 0.5;
+                    // Bağ sinyalleri en az 2.0 getirir; bağsız adayın toplamı bunun altında kalır,
+                    // yani doldurma hiçbir zaman gerçek bir bağın önüne geçmez.
+                    var connection = mutual * 3.0 + shared * 2.0 + (followsYou ? 2.5 : 0.0);
+                    var community = Math.Min(Math.Log10(u.HumanFollowerCount + 1) * 0.4, 0.6)
+                                  + (string.IsNullOrEmpty(u.ProfileImageUrl) ? 0.0 : 0.5)
+                                  + (u.HasBio ? 0.1 : 0.0)
+                                  + (isNew ? 0.2 : 0.0)
+                                  + (u.Id * 7919L + daySeed * 104729L) % 10007L / 10007.0 * 0.5;
 
                     var reason = mutual > 0 && mutual * 3.0 >= shared * 2.0 ? "mutual"
                                : shared > 0 ? "taste"
                                : followsYou ? "follows_you"
-                               : "popular";
+                               : isNew ? "new"
+                               : u.HumanFollowerCount >= 3 ? "popular"
+                               : "community";
 
                     return new
                     {
-                        Score = score,
+                        Score = connection + community,
                         Dto = new SuggestedUserDto
                         {
                             Id = u.Id,
@@ -199,13 +209,10 @@ namespace GGHub.Infrastructure.Services
                             FirstName = u.FirstName,
                             LastName = u.LastName,
                             IsFollowing = false,
-                            IsAiAgent = u.IsAiAgent,
-                            // followingIds zaten "benim takip ettiklerim" kumesi (me -> them).
-                            // Aday havuzu IsExcluded ile takip ettiklerimi eledigi icin bu bugun
-                            // hep false; kurali yine de tek kaynaktan gecirip eleme degisirse
-                            // dogru kalmasini sagliyoruz.
+                            IsAiAgent = false,
+                            // Havuzda takip edilen hesap yok; kural yine de tek kaynaktan geçer.
                             IsProfileAccessible = ProfileAccess.CanView(
-                                u.ProfileVisibility, u.Id, currentUserId, followingIds.Contains(u.Id)),
+                                u.ProfileVisibility, u.Id, currentUserId, currentUserFollows: false),
                             MutualFollowerCount = mutual,
                             SharedGameCount = shared,
                             FollowsYou = followsYou,
@@ -215,12 +222,10 @@ namespace GGHub.Infrastructure.Services
                     };
                 })
                 .OrderByDescending(x => x.Score)
-                .ThenByDescending(x => x.Dto.FollowerCount)
+                .ThenBy(x => x.Dto.Id)
                 .Select(x => x.Dto)
-                .Take(30)
+                .Take(MaxSuggestions)
                 .ToList();
-
-            return suggestions;
         }
     }
 }

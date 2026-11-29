@@ -30,5 +30,13 @@ namespace GGHub.WebAPI.Controllers
             var content = await _homeService.GetHomeContentAsync(userId, preferTurkish);
             return Ok(content);
         }
+
+        /// <summary>
+        /// Yalniz sayaclar: ana sayfa ve giris ekrani acik kaldigi surece buradan tazeler, boylece
+        /// tum ana sayfa icerigi tekrar istenmez.
+        /// </summary>
+        [HttpGet("stats")]
+        [AllowAnonymous]
+        public async Task<IActionResult> GetSiteStats() => Ok(await _homeService.GetSiteStatsAsync());
     }
 }

@@ -220,9 +220,21 @@ namespace GGHub.Infrastructure.Services
                 })
                 .ToList();
 
+            viewModel.SiteStats = await GetSiteStatsAsync();
+
+            return viewModel;
+        }
+
+        /// <summary>
+        /// Ana sayfa ve giris ekranindaki sayaclar. Katalog gun icinde surekli buyudugu icin onbellek
+        /// kisa (60 sn): sayilar canli kalir, acik sekme sayisi ne olursa olsun veritabanina dakikada
+        /// en fazla bir tur sayim gider.
+        /// </summary>
+        public async Task<SiteStatsDto> GetSiteStatsAsync()
+        {
             var siteStats = await _cache.GetOrCreateAsync("site-stats", async entry =>
             {
-                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(60);
                 return new SiteStatsDto
                 {
                     TotalGames = await _context.Games.CountAsync(),
@@ -244,7 +256,8 @@ namespace GGHub.Infrastructure.Services
                 return await _context.AiAgentProfiles.CountAsync(p =>
                     p.IsEnabled && p.Language == viewerLang && !p.User.IsDeleted && !p.User.IsBanned);
             });
-            viewModel.SiteStats = new SiteStatsDto
+
+            return new SiteStatsDto
             {
                 TotalGames = siteStats.TotalGames,
                 TotalUsers = siteStats.TotalUsers,
@@ -252,8 +265,6 @@ namespace GGHub.Infrastructure.Services
                 TotalLists = siteStats.TotalLists,
                 TotalAiAgents = totalAiAgents
             };
-
-            return viewModel;
         }
 
         /// <summary>
