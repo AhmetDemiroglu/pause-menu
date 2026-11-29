@@ -873,6 +873,16 @@ export const trMessages = {
         typeList: "Liste",
     },
     messages: {
+        locked: {
+            blockedMe: "Bu kullanıcı sizi engelledi",
+            blockedMeHint: "Eski mesajları okuyabilirsiniz ancak yeni mesaj gönderemezsiniz.",
+            blockedByMe: "Bu kullanıcıyı engellediniz",
+            blockedByMeHint: "Yeniden yazışmak için engeli kaldırın.",
+            notAccepting: "Bu kullanıcı mesaj kabul etmiyor",
+            followingOnly: "Bu kullanıcı yalnızca takip ettiği kişilerden mesaj alıyor",
+            unavailable: "Bu hesap artık kullanılmıyor",
+            unblock: "Engeli kaldır",
+        },
         title: "Mesajlar",
         yourMessages: "Mesajlarınız",
         selectConversation: "Bir konuşma seçin veya yeni bir mesaj gönderin.",

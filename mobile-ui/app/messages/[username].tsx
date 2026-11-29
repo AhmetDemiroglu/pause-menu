@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback, useContext } from 'rea
 import { useAiConsent } from '@/src/components/ai/AiConsentProvider';
 import { AiInteractionLevel } from '@/src/models/profile';
 import { AiInteractionSetting } from '@/src/components/profile/AiInteractionSetting';
-import { getProfileByUsername } from '@/src/api/profile';
 import {
   View,
   Text,
@@ -22,6 +21,7 @@ import { ScreenWrapper } from '@/src/components/common/ScreenWrapper';
 import { LoadingScreen } from '@/src/components/common/LoadingScreen';
 import { UserLinkAvatar, UserLinkName } from '@/src/components/common/UserLink';
 import { MessageBubble } from '@/src/components/messages/MessageBubble';
+import { MessageLockedBar } from '@/src/components/messages/MessageLockedBar';
 import { ChatInput } from '@/src/components/messages/ChatInput';
 import { useToast } from '@/src/components/common/Toast';
 import { isAiConsentDeclined } from '@/src/utils/ai-consent-bridge';
@@ -29,7 +29,7 @@ import { useTheme } from '@/src/hooks/use-theme';
 import { useLocale } from '@/src/hooks/use-locale';
 import { useAuth } from '@/src/hooks/use-auth';
 import { AuthRequiredView } from '@/src/components/common/AuthRequiredView';
-import { getMessageThread, sendMessage } from '@/src/api/messages';
+import { getMessagePartner, getMessageThread, sendMessage } from '@/src/api/messages';
 import { SignalRContext } from '@/src/contexts/signalr-context';
 import type { MessageDto } from '@/src/models/message';
 import { Spacing, FontSize, BorderRadius } from '@/src/constants/theme';
@@ -66,17 +66,19 @@ export default function MessageThreadScreen() {
 
   const [localMessages, setLocalMessages] = useState<MessageDto[]>([]);
 
-  // Karsi taraf AI botu mu ve bu kullanici onunla yazisabilir mi (DOB, 18+, ayar).
-  // Profil ekraniyla ayni sorgu anahtari: onbellek paylasilir.
-  const partnerProfileQuery = useQuery({
-    queryKey: ['publicProfile', username],
-    queryFn: () => getProfileByUsername(username!),
-    enabled: !!username && isAuthenticated,
-    staleTime: 60_000,
-  });
-  const partnerIsAi = !!partnerProfileQuery.data?.isAiAgent;
-  const aiBlockReason = partnerIsAi ? (partnerProfileQuery.data?.aiInteractionBlockReason ?? null) : null;
+  // Karsi taraf ve yazma durumu: engel, kapali mesaj, silinmis hesap, AI etkilesim engeli. Gonderimdeki
+  // sunucu kuraliyla aynidir. Riza degisince yeniden sorulsun diye anahtarda kendi engel sebebim de var.
   const { profile: myProfile } = useAiConsent();
+  const partnerQuery = useQuery({
+    queryKey: ['messagePartner', username, myProfile?.aiInteractionBlockReason ?? null],
+    queryFn: () => getMessagePartner(username!),
+    enabled: !!username && isAuthenticated,
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
+  const partnerIsAi = !!partnerQuery.data?.partner?.isAiAgent;
+  const aiBlockReason = partnerIsAi ? (partnerQuery.data?.aiInteractionBlockReason ?? null) : null;
+  const lockedState = partnerQuery.data && partnerQuery.data.state !== 'open' ? partnerQuery.data.state : null;
   // Kullanici bot mesajlarini kendi ayarinda kapatti: sunucu da gonderimi reddeder.
   const botMessagesOff = partnerIsAi && !aiBlockReason && myProfile?.aiMessageLevel === AiInteractionLevel.Off;
 
@@ -165,11 +167,15 @@ export default function MessageThreadScreen() {
         return true;
       } catch (error) {
         // Onay penceresi kapatildiysa hata degil: yalnizca taslak geri gelir.
-        if (!isAiConsentDeclined(error)) showToast('error', i18n.messages.sendFailed);
+        if (!isAiConsentDeclined(error)) {
+          showToast('error', i18n.messages.sendFailed);
+          // Sohbet acikken engellenmis ya da mesajlari kapanmis olabilir: yazma alani guncellensin.
+          queryClient.invalidateQueries({ queryKey: ['messagePartner', username] });
+        }
         return false;
       }
     },
-    [sendMutation, showToast, i18n],
+    [sendMutation, showToast, i18n, queryClient, username],
   );
 
   const renderItem = useCallback(
@@ -210,6 +216,7 @@ export default function MessageThreadScreen() {
   const partnerUser =
     localMessages.find((m) => m.senderUsername === username)?.sender ??
     localMessages.find((m) => m.recipientUsername === username)?.recipient ??
+    partnerQuery.data?.partner ??
     { username, profileImageUrl: partnerAvatarUrl };
 
   return (
@@ -250,7 +257,7 @@ export default function MessageThreadScreen() {
           style={styles.flex}
           contentContainerStyle={styles.messagesList}
         />
-        {partnerIsAi ? (
+        {partnerIsAi && !lockedState ? (
           <View style={styles.aiNotice}>
             <Text style={[styles.securityText, { color: colors.textMuted }]}>{i18n.ai.aboutAgent}</Text>
             {aiBlockReason ? <AiInteractionSetting variant="compact" /> : null}
@@ -258,7 +265,11 @@ export default function MessageThreadScreen() {
           </View>
         ) : null}
         {/* Riza eksikse gonderim sunucuda 403 alir, interceptor onay penceresini acar. */}
-        <ChatInput onSend={handleSend} disabled={aiBlockReason === 'underage' || botMessagesOff || sendMutation.isPending} />
+        {lockedState ? (
+          <MessageLockedBar username={username!} state={lockedState} />
+        ) : (
+          <ChatInput onSend={handleSend} disabled={aiBlockReason === 'underage' || botMessagesOff || sendMutation.isPending} />
+        )}
       </Animated.View>
     </ScreenWrapper>
   );

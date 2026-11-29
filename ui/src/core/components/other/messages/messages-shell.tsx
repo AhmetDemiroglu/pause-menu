@@ -24,6 +24,7 @@ import { UnauthorizedAccess } from "@core/components/other/unauthorized-access";
 import { UserLink } from "@core/components/base/user-link";
 import { getImageUrl } from "@/core/lib/get-image-url";
 import { useI18n, useCurrentLocale } from "@/core/contexts/locale-context";
+import { stripLocaleFromPathname } from "@/i18n/config";
 import { useLocalizedHref } from "@/core/hooks/use-localized-href";
 
 dayjs.extend(relativeTime);
@@ -72,7 +73,8 @@ export function MessagesShell({ children }: { children: React.ReactNode }) {
         }
     }, [debouncedSearch]);
 
-    const isActive = (username: string) => pathname === `/messages/${username}`;
+    // Adres dil onekiyle gelir (/tr/messages/..); onek atilmadan acik sohbet hic isaretlenmiyordu.
+    const isActive = (username: string) => stripLocaleFromPathname(pathname || "/") === `/messages/${username}`;
 
     if (isAuthLoading) {
         return (

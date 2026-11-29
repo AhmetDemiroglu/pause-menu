@@ -276,9 +276,10 @@ namespace GGHub.Infrastructure.Services
         public async Task<MessageDto?> SendMessageAsync(int senderId, MessageForCreationDto messageDto)
         {
             var recipient = await _context.Users.FirstOrDefaultAsync(u => u.UsernameNormalized == UsernameNormalizer.Normalize(messageDto.RecipientUsername));
-            if (recipient == null) return null;
+            if (recipient == null || recipient.IsDeleted) return null;
 
-            if (await _context.AreBlockedAsync(senderId, recipient.Id))
+            var state = await MessageStateAsync(senderId, recipient);
+            if (state is MessagePartnerStates.BlockedByMe or MessagePartnerStates.BlockedMe)
             {
                 throw new InvalidOperationException(AppText.Get("messages.cannotMessageBlockedUser"));
             }
@@ -288,7 +289,7 @@ namespace GGHub.Infrastructure.Services
                 throw new InvalidOperationException(AppText.Get("messages.cannotMessageSelf"));
             }
 
-            if (recipient.MessageSetting == Core.Enums.MessagePrivacySetting.None)
+            if (state == MessagePartnerStates.NotAccepting)
                 throw new InvalidOperationException(AppText.Get("messages.userNotAcceptingMessages"));
 
             // AI botlari: botla yazismanin iki yonu de AiInteractionPolicy'ye tabi (DOB, 18+, ayar).
@@ -306,14 +307,8 @@ namespace GGHub.Infrastructure.Services
                 await _aiPolicy.EnsureMessagesNotOffAsync(senderId);
             }
 
-            if (recipient.MessageSetting == Core.Enums.MessagePrivacySetting.Following)
-            {
-                var isSenderFollowedByRecipient = await _context.Follows
-                    .AnyAsync(f => f.FollowerId == recipient.Id && f.FolloweeId == senderId);
-
-                if (!isSenderFollowedByRecipient)
-                    throw new InvalidOperationException(AppText.Get("messages.followingOnly"));
-            }
+            if (state == MessagePartnerStates.FollowingOnly)
+                throw new InvalidOperationException(AppText.Get("messages.followingOnly"));
 
             var message = new Message
             {
@@ -394,6 +389,40 @@ namespace GGHub.Infrastructure.Services
 
             return result;
         }
+        /// <summary>
+        /// Bu kullanici karsi tarafa simdi yazabilir mi. Gonderim (SendMessageAsync) ve sohbet ekrani
+        /// (GetMessagePartnerAsync) ayni karari buradan alir. AI rizasi ayrica denetlenir.
+        /// </summary>
+        private async Task<string> MessageStateAsync(int userId, User partner)
+        {
+            if (await IsBlockedByMeAsync(userId, partner.Id)) return MessagePartnerStates.BlockedByMe;
+            if (await IsBlockingMeAsync(userId, partner.Id)) return MessagePartnerStates.BlockedMe;
+
+            return partner.MessageSetting switch
+            {
+                Core.Enums.MessagePrivacySetting.None => MessagePartnerStates.NotAccepting,
+                Core.Enums.MessagePrivacySetting.Following when !await _context.Follows
+                    .AnyAsync(f => f.FollowerId == partner.Id && f.FolloweeId == userId) => MessagePartnerStates.FollowingOnly,
+                _ => MessagePartnerStates.Open
+            };
+        }
+
+        public async Task<MessagePartnerDto> GetMessagePartnerAsync(int userId, string partnerUsername)
+        {
+            var partner = await _context.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.UsernameNormalized == UsernameNormalizer.Normalize(partnerUsername));
+            if (partner == null || partner.IsDeleted) return new MessagePartnerDto { State = MessagePartnerStates.Unavailable };
+
+            var dto = new MessagePartnerDto
+            {
+                Partner = ToPartnerDto(partner),
+                State = await MessageStateAsync(userId, partner),
+                AiInteractionBlockReason = partner.IsAiAgent ? await _aiPolicy.GetBlockReasonAsync(userId) : null
+            };
+            await _userDtoEnricher.EnrichAsync(dto.Partner, userId);
+            return dto;
+        }
+
         /// <summary>Konusma satirindaki karsi taraf. IsFollowing/IsProfileAccessible enricher ile dolar.</summary>
         private static UserDto ToPartnerDto(User user) => new UserDto
         {
@@ -411,6 +440,8 @@ namespace GGHub.Infrastructure.Services
             var conversations = await _context.Messages
                 .Where(m => (m.SenderId == userId && !m.SenderDeleted) ||
                             (m.RecipientId == userId && !m.RecipientDeleted))
+                // Hesabini silenle olan konusma listeden duser: karsida yazilacak kimse yok, sohbet de acilmaz.
+                .Where(m => m.SenderId == userId ? !m.Recipient.IsDeleted : !m.Sender.IsDeleted)
                 .GroupBy(m => m.SenderId == userId ? m.RecipientId : m.SenderId)
                 .Select(g => new ConversationDto
                 {
@@ -439,7 +470,7 @@ namespace GGHub.Infrastructure.Services
         public async Task<IEnumerable<MessageDto>> GetMessageThreadAsync(int userId, string partnerUsername)
         {
             var partner = await _context.Users.FirstOrDefaultAsync(u => u.UsernameNormalized == UsernameNormalizer.Normalize(partnerUsername));
-            if (partner == null)
+            if (partner == null || partner.IsDeleted)
             {
                 throw new KeyNotFoundException(AppText.Get("messages.threadUserNotFound"));
             }
@@ -556,7 +587,7 @@ namespace GGHub.Infrastructure.Services
         public async Task<bool> BlockUserAsync(int blockerId, string blockedUsername)
         {
             var blockedUser = await _context.Users.FirstOrDefaultAsync(u => u.UsernameNormalized == UsernameNormalizer.Normalize(blockedUsername));
-            if (blockedUser == null || blockedUser.Id == blockerId) return false;
+            if (blockedUser == null || blockedUser.IsDeleted || blockedUser.Id == blockerId) return false;
 
             var alreadyBlocked = await _context.UserBlocks.AnyAsync(b => b.BlockerId == blockerId && b.BlockedId == blockedUser.Id);
             if (alreadyBlocked) return true;
@@ -623,7 +654,7 @@ namespace GGHub.Infrastructure.Services
         public async Task<IEnumerable<BlockedUserDto>> GetBlockedUsersAsync(int userId)
         {
             var blockedUsers = await _context.UserBlocks
-                .Where(b => b.BlockerId == userId)
+                .Where(b => b.BlockerId == userId && !b.Blocked.IsDeleted)
                 .Include(b => b.Blocked)
                 .OrderByDescending(b => b.BlockedAt)
                 .Select(b => new BlockedUserDto
@@ -654,7 +685,8 @@ namespace GGHub.Infrastructure.Services
         public async Task<int> GetUnreadMessageCountAsync(int userId)
         {
             return await _context.Messages
-                .Where(m => m.RecipientId == userId && m.ReadAt == null && !m.RecipientDeleted)
+                // Silinen hesabin konusmasi listede yok; okunmamis mesaji rozette asili kalmasin.
+                .Where(m => m.RecipientId == userId && m.ReadAt == null && !m.RecipientDeleted && !m.Sender.IsDeleted)
                 .CountAsync();
         }
     }

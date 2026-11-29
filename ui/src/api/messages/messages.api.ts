@@ -1,5 +1,5 @@
 import { axiosInstance } from "@core/lib/axios";
-import { ConversationDto, MessageDto, MessageForCreationDto } from "@/models/messages/message.model";
+import { ConversationDto, MessageDto, MessageForCreationDto, MessagePartner } from "@/models/messages/message.model";
 
 export const getConversations = (): Promise<ConversationDto[]> => {
     return axiosInstance
@@ -18,6 +18,10 @@ export const getMessageThread = (partnerUsername: string): Promise<MessageDto[]>
             throw error;
         });
 };
+
+/** Sohbetin karsi tarafi ve yazma durumu (engel, kapali mesaj, silinmis hesap). */
+export const getMessagePartner = (partnerUsername: string): Promise<MessagePartner> =>
+    axiosInstance.get<MessagePartner>(`/messages/partner/${partnerUsername}`).then((response) => response.data);
 
 export const sendMessage = (data: MessageForCreationDto): Promise<MessageDto> => {
     return axiosInstance

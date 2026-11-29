@@ -2,10 +2,10 @@
 
 import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getMessageThread, sendMessage } from "@/api/messages/messages.api";
-import { getProfileByUsername } from "@/api/profile/profile.api";
+import { getMessagePartner, getMessageThread, sendMessage } from "@/api/messages/messages.api";
 import { AiInteractionLevel } from "@/models/profile/profile.model";
 import { useAiConsent } from "@/core/components/other/ai-consent";
+import { MessageLockedBar } from "@/core/components/other/messages/message-locked-bar";
 import { AiInteractionSetting } from "@/core/components/other/ai-interaction-setting";
 import { MessageDto, MessageForCreationDto } from "@/models/messages/message.model";
 import { Button } from "@core/components/ui/button";
@@ -33,24 +33,33 @@ export default function MessageThreadPage() {
     const [messageContent, setMessageContent] = useState("");
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
-    const { data: messages, isLoading } = useQuery<MessageDto[]>({
+    const { data: messages, isLoading, isError } = useQuery<MessageDto[]>({
         queryKey: ["messages", username],
         queryFn: () => getMessageThread(username),
         enabled: !!username && !!user,
         staleTime: 0,
         refetchOnMount: "always",
+        // Silinmis hesapta 404: ekran bunu kilit satiriyla soyluyor, ayrica hata penceresi acilmaz.
+        meta: { suppressGlobalToast: true },
+        retry: (count, error) => count < 2 && !(error instanceof AxiosError && error.response?.status === 404),
     });
 
-    // Karsi taraf AI botu mu ve bu kullanici onunla yazisabilir mi (DOB, 18+, ayar).
-    // Profil sorgusu profil sayfasiyla ayni anahtari kullanir; onbellek paylasilir.
-    const { data: partnerProfile } = useQuery({
-        queryKey: ["profile", username],
-        queryFn: () => getProfileByUsername(username),
-        enabled: !!username && !!user,
-        staleTime: 60 * 1000,
-    });
-    const aiBlockReason = partnerProfile?.isAiAgent ? (partnerProfile.aiInteractionBlockReason ?? null) : null;
+    // Karsi taraf ve yazma durumu: engel, kapali mesaj, silinmis hesap, AI etkilesim engeli. Profil ucu
+    // gizli profilde 404 dondugu icin kullanilmaz; buradaki karar gonderimdeki sunucu kuraliyla aynidir.
+    // Riza degisince yeniden sorulsun diye anahtarda kendi engel sebebim de var.
     const { profile: myProfile } = useAiConsent();
+    const { data: partnerInfo } = useQuery({
+        queryKey: ["message-partner", username, myProfile?.aiInteractionBlockReason ?? null],
+        queryFn: () => getMessagePartner(username),
+        enabled: !!username && !!user,
+        staleTime: 0,
+        refetchOnMount: "always",
+        meta: { suppressGlobalToast: true },
+        placeholderData: (previous, query) => (query?.queryKey[1] === username ? previous : undefined),
+    });
+    const partnerProfile = partnerInfo?.partner ?? undefined;
+    const lockedState = partnerInfo && partnerInfo.state !== "open" ? partnerInfo.state : null;
+    const aiBlockReason = partnerInfo?.aiInteractionBlockReason ?? null;
     // Kullanici bot mesajlarini kendi ayarinda kapatti: sunucu da gonderimi reddeder.
     const botMessagesOff = partnerProfile?.isAiAgent === true && !aiBlockReason && myProfile?.aiMessageLevel === AiInteractionLevel.Off;
 
@@ -92,6 +101,7 @@ export default function MessageThreadPage() {
     }, [connection, username, queryClient]);
 
     const sendMutation = useMutation({
+        meta: { suppressGlobalToast: true },
         mutationFn: (data: MessageForCreationDto) => sendMessage(data),
         onSuccess: (sentMessage: MessageDto) => {
             setMessageContent("");
@@ -109,7 +119,10 @@ export default function MessageThreadPage() {
             if (error instanceof AxiosError && (error.response as unknown as { isRateLimitError?: boolean })?.isRateLimitError) {
                 return;
             }
-            toast.error(t("messages.sendFailed"));
+            const reason = error instanceof AxiosError ? error.response?.data : null;
+            toast.error(typeof reason === "string" && reason ? reason : t("messages.sendFailed"));
+            // Sohbet acikken engellenmis ya da mesajlari kapanmis olabilir: yazma alani guncellensin.
+            queryClient.invalidateQueries({ queryKey: ["message-partner", username] });
         },
     });
 
@@ -154,17 +167,14 @@ export default function MessageThreadPage() {
                 ? messages[0].recipient
                 : messages[0].sender
             : undefined;
-    const partnerUser = partner ?? {
+    const partnerUser = partner ?? partnerProfile ?? {
         username,
-        // Bos sohbette karsi taraf mesajdan cozulemiyor; AI rozeti icin profil sorgusundan al.
-        isAiAgent: partnerProfile?.isAiAgent,
-        firstName: partnerProfile?.isAiAgent ? partnerProfile.firstName : undefined,
         profileImageUrl:
             messages && messages.length > 0
                 ? messages[0].senderId === currentUserId
                     ? messages[0].recipientProfileImageUrl
                     : messages[0].senderProfileImageUrl
-                : partnerProfile?.profileImageUrl,
+                : undefined,
     };
 
     return (
@@ -262,7 +272,7 @@ export default function MessageThreadPage() {
                         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
                             <MessageSquare className="h-8 w-8 text-muted-foreground" />
                         </div>
-                        <p className="text-sm text-muted-foreground">{t("messages.noMessages")}</p>
+                        <p className="text-sm text-muted-foreground">{lockedState ? t(`messages.locked.${lockedState}`) : isError ? t("common.genericError") : t("messages.noMessages")}</p>
                     </div>
                 )}
             </div>
@@ -275,7 +285,7 @@ export default function MessageThreadPage() {
 
             {/* AI botu: riza yoksa ayar anahtari (onay penceresini acar) gosterilir. Riza olmadan
                 gonderilen mesajda da sunucu 403 doner ve interceptor ayni pencereyi acar. */}
-            {partnerProfile?.isAiAgent ? (
+            {partnerProfile?.isAiAgent && !lockedState ? (
                 <div className="shrink-0 border-t border-border/40 px-4 pt-3">
                     <p className="mb-2 text-[11px] text-muted-foreground">{t("ai.aboutAgent")}</p>
                     {aiBlockReason ? <AiInteractionSetting variant="compact" /> : null}
@@ -284,32 +294,36 @@ export default function MessageThreadPage() {
             ) : null}
 
             {/* Input Area */}
-            <div className="shrink-0 border-t border-border/40 bg-card/30 px-4 py-3">
-                <div className="flex items-end gap-2">
-                    <Textarea
-                        placeholder={t("messages.typeMessage")}
-                        value={messageContent}
-                        onChange={(e) => setMessageContent(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === "Enter" && !e.shiftKey) {
-                                e.preventDefault();
-                                handleSend();
-                            }
-                        }}
-                        className="min-h-10 max-h-32 resize-none rounded-xl border-border/40 bg-background/50 text-sm"
-                        rows={1}
-                        disabled={aiBlockReason === "underage" || botMessagesOff}
-                    />
-                    <Button
-                        onClick={handleSend}
-                        disabled={aiBlockReason === "underage" || botMessagesOff || !messageContent.trim() || sendMutation.isPending}
-                        size="icon"
-                        className="h-10 w-10 shrink-0 rounded-xl"
-                    >
-                        <Send className="h-4 w-4" />
-                    </Button>
+            {lockedState ? (
+                <MessageLockedBar username={username} state={lockedState} />
+            ) : (
+                <div className="shrink-0 border-t border-border/40 bg-card/30 px-4 py-3">
+                    <div className="flex items-end gap-2">
+                        <Textarea
+                            placeholder={t("messages.typeMessage")}
+                            value={messageContent}
+                            onChange={(e) => setMessageContent(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" && !e.shiftKey) {
+                                    e.preventDefault();
+                                    handleSend();
+                                }
+                            }}
+                            className="min-h-10 max-h-32 resize-none rounded-xl border-border/40 bg-background/50 text-sm"
+                            rows={1}
+                            disabled={aiBlockReason === "underage" || botMessagesOff}
+                        />
+                        <Button
+                            onClick={handleSend}
+                            disabled={aiBlockReason === "underage" || botMessagesOff || !messageContent.trim() || sendMutation.isPending}
+                            size="icon"
+                            className="h-10 w-10 shrink-0 rounded-xl"
+                        >
+                            <Send className="h-4 w-4" />
+                        </Button>
+                    </div>
                 </div>
-            </div>
+            )}
         </div>
     );
 }

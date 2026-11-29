@@ -12,6 +12,9 @@ namespace GGHub.Application.Interfaces
         Task<bool> UnfollowListAsync(int userId, int listId);
         Task<MessageDto?> SendMessageAsync(int senderId, MessageForCreationDto messageDto);
         Task<IEnumerable<ConversationDto>> GetConversationsAsync(int userId);
+
+        /// <summary>Sohbetin karsi tarafi ve yazma durumu. Hesap yoksa ya da silinmisse State "unavailable".</summary>
+        Task<MessagePartnerDto> GetMessagePartnerAsync(int userId, string partnerUsername);
         Task<IEnumerable<MessageDto>> GetMessageThreadAsync(int userId, string partnerUsername);
         Task<bool> BlockUserAsync(int blockerId, string blockedUsername);
         Task<bool> UnblockUserAsync(int blockerId, string blockedUsername);

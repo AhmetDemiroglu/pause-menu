@@ -63,6 +63,14 @@ namespace GGHub.WebAPI.Controllers
             }
         }
 
+        /// <summary>Sohbetin karsi tarafi ve yazma durumu (engel, kapali mesaj, silinmis hesap).</summary>
+        [HttpGet("partner/{partnerUsername}")]
+        public async Task<IActionResult> GetMessagePartner(string partnerUsername)
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            return Ok(await _socialService.GetMessagePartnerAsync(userId, partnerUsername));
+        }
+
         [HttpGet("unread-count")]
         public async Task<IActionResult> GetUnreadMessageCount()
         {

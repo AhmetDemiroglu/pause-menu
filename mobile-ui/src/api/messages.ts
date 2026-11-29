@@ -3,6 +3,7 @@ import type {
   ConversationDto,
   MessageDto,
   MessageForCreationDto,
+  MessagePartner,
 } from '../models/message';
 
 export const getConversations = (): Promise<ConversationDto[]> => {
@@ -18,6 +19,10 @@ export const getMessageThread = (
     .get(`/messages/thread/${partnerUsername}`)
     .then((response) => response.data);
 };
+
+/** Sohbetin karsi tarafi ve yazma durumu (engel, kapali mesaj, silinmis hesap). */
+export const getMessagePartner = (partnerUsername: string): Promise<MessagePartner> =>
+  axiosInstance.get<MessagePartner>(`/messages/partner/${partnerUsername}`).then((response) => response.data);
 
 export const sendMessage = (
   data: MessageForCreationDto,

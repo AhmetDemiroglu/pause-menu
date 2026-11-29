@@ -730,6 +730,66 @@ public sealed class UserBlockTests(GamificationFixture fx) : IAsyncLifetime
         Assert.Equal(403, Assert.IsType<ObjectResult>(await comments.GetComments(list.Id, new ListQueryParams())).StatusCode);
     }
 
+    /// <summary>Sohbet ekrani yazma alanini bu duruma gore kilitler; gonderim de ayni karari uygular.</summary>
+    [Fact]
+    public async Task Message_partner_state_matches_what_sending_allows()
+    {
+        Task<MessagePartnerDto> Partner(string username) => Run<ISocialService, MessagePartnerDto>(s => s.GetMessagePartnerAsync(_viewer.Id, username));
+        Task<MessageDto?> Send(string to) => Run<ISocialService, MessageDto?>(s => s.SendMessageAsync(_viewer.Id, new MessageForCreationDto { RecipientUsername = to, Content = "selam" }));
+
+        var open = await MemberAsync();
+        var closed = await MemberAsync(u => u.MessageSetting = MessagePrivacySetting.None);
+        var picky = await MemberAsync(u => u.MessageSetting = MessagePrivacySetting.Following);
+        var blockedByMe = await MemberAsync();
+        // Gizli profil: profil ucu onu dondurmez, sohbet durumu yine bilinmeli.
+        var blockedMe = await MemberAsync(u => u.ProfileVisibility = ProfileVisibilitySetting.Private);
+        await AddAsync(new UserBlock { BlockerId = _viewer.Id, BlockedId = blockedByMe.Id });
+        await AddAsync(new UserBlock { BlockerId = blockedMe.Id, BlockedId = _viewer.Id });
+
+        Assert.Equal(MessagePartnerStates.Open, (await Partner(open.Username)).State);
+        Assert.Equal(open.Id, (await Partner(open.Username)).Partner!.Id);
+        Assert.NotNull(await Send(open.Username));
+        foreach (var (user, state) in new[]
+                 {
+                     (closed, MessagePartnerStates.NotAccepting), (picky, MessagePartnerStates.FollowingOnly),
+                     (blockedByMe, MessagePartnerStates.BlockedByMe), (blockedMe, MessagePartnerStates.BlockedMe)
+                 })
+        {
+            Assert.Equal(state, (await Partner(user.Username)).State);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Send(user.Username));
+        }
+
+        await FollowRowAsync(picky.Id, _viewer.Id);
+        Assert.Equal(MessagePartnerStates.Open, (await Partner(picky.Username)).State);
+
+        var missing = await Partner("boyle-biri-yok");
+        Assert.Equal(MessagePartnerStates.Unavailable, missing.State);
+        Assert.Null(missing.Partner);
+    }
+
+    [Fact]
+    public async Task Deleted_account_leaves_the_conversation_list_and_the_unread_badge()
+    {
+        var gone = await MemberAsync();
+        await AddAsync(new Message { SenderId = gone.Id, RecipientId = _viewer.Id, Content = "okunmamis", SentAt = DateTime.UtcNow });
+        await AddAsync(new Message { SenderId = _viewer.Id, RecipientId = _target.Id, Content = "kalan", SentAt = DateTime.UtcNow });
+        await BlockRowAsync(byViewer: false);
+
+        Task<IEnumerable<ConversationDto>> Conversations() => Run<ISocialService, IEnumerable<ConversationDto>>(s => s.GetConversationsAsync(_viewer.Id));
+        Assert.Equal(2, (await Conversations()).Count());
+        Assert.Equal(1, await Run<ISocialService, int>(s => s.GetUnreadMessageCountAsync(_viewer.Id)));
+
+        await using (var db = fx.CreateContext())
+            await db.Users.Where(u => u.Id == gone.Id).ExecuteUpdateAsync(x => x.SetProperty(u => u.IsDeleted, true));
+
+        // Silinen gider, engelleyen (gecmis okunabilir) kalir.
+        Assert.Equal(_target.Id, Assert.Single(await Conversations()).PartnerId);
+        Assert.Equal(0, await Run<ISocialService, int>(s => s.GetUnreadMessageCountAsync(_viewer.Id)));
+        Assert.Equal(MessagePartnerStates.Unavailable, (await Run<ISocialService, MessagePartnerDto>(s => s.GetMessagePartnerAsync(_viewer.Id, gone.Username))).State);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => Run<ISocialService, IEnumerable<MessageDto>>(s => s.GetMessageThreadAsync(_viewer.Id, gone.Username)));
+        Assert.Null(await Run<ISocialService, MessageDto?>(s => s.SendMessageAsync(_viewer.Id, new MessageForCreationDto { RecipientUsername = gone.Username, Content = "selam" })));
+    }
+
     // ------------------------------------------------------------------ AI botlari
 
     private async Task<User> BotAsync()

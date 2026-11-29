@@ -1061,6 +1061,16 @@ export const enUSMessages = {
         },
     },
     messages: {
+        locked: {
+            blockedMe: "This user blocked you",
+            blockedMeHint: "You can read past messages, but you can't send new ones.",
+            blockedByMe: "You blocked this user",
+            blockedByMeHint: "Unblock them to chat again.",
+            notAccepting: "This user doesn't accept messages",
+            followingOnly: "This user only accepts messages from people they follow",
+            unavailable: "This account is no longer available",
+            unblock: "Unblock",
+        },
         title: "Messages",
         yourMessages: "Your messages",
         selectConversation: "Select a conversation or send a new message.",
