@@ -1,5 +1,5 @@
-/* Giris ekranlarinin sahnesi. Acilis zaman cizelgesi: 0-1.2 sn logo kurulur (intro.css),
-   1.3 sn perde kalkar ve logo karta ucar, 1.42 sn kart gelir, 1.92 sn acilis biter. */
+/* Giris ekranlarinin sahnesi. Acilis: 0-1.2 sn logo kurulur (intro.css). Kart hazirsa is-flying gelir:
+   perde kalkar, kart belirir, logo karttaki yerine ucar (auth-stage.tsx). */
 .auth-stage {
     --auth-ink: #0b0812;
     --il-ink: #fbf6ea;
@@ -118,12 +118,10 @@
     position: absolute;
     inset: 0;
     background: var(--auth-ink);
-    animation: ai-veil 0.6s ease 1.3s forwards;
 }
-@keyframes ai-veil {
-    to {
-        opacity: 0;
-    }
+.is-flying .ai-veil {
+    opacity: 0;
+    transition: opacity 0.6s ease;
 }
 .ai-logo {
     position: absolute;
@@ -131,37 +129,45 @@
     left: 50%;
     width: min(70vw, 600px);
     transform: translate(-50%, -50%);
-    animation: ai-fly 0.64s cubic-bezier(0.7, 0, 0.16, 1) 1.28s forwards;
+    will-change: transform;
 }
 .ai-logo svg {
     display: block;
     width: 100%;
     height: auto;
 }
-/* --f* olculmediyse (JS gec geldi) logo oldugu yerde soner. */
-@keyframes ai-fly {
-    to {
-        transform: translate(calc(-50% + var(--fx, 0px)), calc(-50% + var(--fy, 0px))) scale(var(--fs, 0.9));
-        opacity: var(--fo, 0);
+/* Ucus baslayana kadar kart bekler. 6 sn emniyettir: betik hic calismazsa kart yine gorunur. */
+.is-intro:not(.is-flying) .auth-card,
+.is-intro:not(.is-flying) .auth-hint {
+    /* Ayri ad SART: ayni ad beklerken ilerlemis sayilir, ucus baslayinca kart animasyonsuz belirirdi. */
+    animation: auth-wait 0.5s ease 6s both;
+}
+@keyframes auth-wait {
+    from {
+        opacity: 0;
     }
 }
-.is-intro .auth-card {
-    animation-delay: 1.42s;
+.is-intro:not(.is-flying) .ai {
+    animation: ai-failsafe 0.4s ease 6s forwards;
 }
-.is-intro .auth-hint {
-    animation-delay: 1.9s;
+@keyframes ai-failsafe {
+    to {
+        opacity: 0;
+        visibility: hidden;
+    }
 }
-/* Kartin kendi logosu ucan logo yerine oturana kadar gorunmez. */
+/* Kartin kendi logosu, ucan logo yerine oturana kadar gorunmez; yer tutar. */
 .is-intro [data-intro-target] {
-    animation: auth-fade 0.01s linear 1.9s both;
+    opacity: 0;
 }
 
 /* Sayfa gorunmuyorken acilis baslamaz (auth-stage.tsx held). */
 .is-held .ai,
-.is-held .ai *,
-.is-held .auth-card,
-.is-held [data-intro-target] {
+.is-held .ai * {
     animation: none !important;
+}
+.is-held .auth-card {
+    animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -169,8 +175,10 @@
         display: none;
     }
     .auth-card,
-    .auth-hint,
-    .is-intro [data-intro-target] {
+    .auth-hint {
         animation: none;
+    }
+    .is-intro [data-intro-target] {
+        opacity: 1;
     }
 }

@@ -9,7 +9,8 @@ import { RollingNumber } from "@core/components/base/rolling-number";
 export function AuthStats({ initial }: { initial: SiteStats | null }) {
     const t = useI18n();
     const stats = useSiteStats(initial);
-    if (!stats) return null;
+    // Sayi gelene kadar satir yer tutar: kart boyu degisirse ucan logo yanlis yere inerdi.
+    if (!stats) return <p aria-hidden className="mt-2.5 text-[13px] leading-[1.15]">&nbsp;</p>;
 
     const items = [
         { value: stats.totalGames, label: t("auth.stats.games") },

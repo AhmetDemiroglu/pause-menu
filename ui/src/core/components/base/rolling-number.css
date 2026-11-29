@@ -30,8 +30,8 @@
 html[data-intro] .rn-reel {
     animation-delay: calc(1.75s + var(--k) * 0.045s);
 }
-.is-intro .rn-reel {
-    animation-delay: calc(1.55s + var(--k) * 0.045s);
+.is-intro:not(.is-flying) .rn-reel {
+    animation-name: none;
 }
 @media (prefers-reduced-motion: reduce) {
     .rn-reel {

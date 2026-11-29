@@ -247,6 +247,54 @@ public sealed class UserBlockTests(GamificationFixture fx) : IAsyncLifetime
 
     // ------------------------------------------------------------------ incelemeler
 
+    /// <summary>
+    /// Gizli profilin incelemesi oyun sayfasinda suzuluyordu ama baglantisiyla herkese aciliyor ve
+    /// oylanabiliyordu. Kural yorumlarla ayni: kendi incelemesi haric yazarin profili gorunur olmali.
+    /// </summary>
+    [Theory]
+    [InlineData(ProfileVisibilitySetting.Private, false, false)]
+    [InlineData(ProfileVisibilitySetting.Private, true, false)]
+    [InlineData(ProfileVisibilitySetting.Followers, false, false)]
+    [InlineData(ProfileVisibilitySetting.Followers, true, true)]
+    [InlineData(ProfileVisibilitySetting.Public, false, true)]
+    public async Task Review_link_follows_author_profile_visibility(ProfileVisibilitySetting visibility, bool follows, bool readable)
+    {
+        var review = await ReviewAsync(_target.Id);
+        await using (var db = fx.CreateContext())
+        {
+            (await db.Users.SingleAsync(u => u.Id == _target.Id)).ProfileVisibility = visibility;
+            if (follows) db.Follows.Add(new Follow { FollowerId = _viewer.Id, FolloweeId = _target.Id, CreatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(readable, await Run<IReviewService, ReviewDto?>(s => s.GetReviewByIdAsync(review.Id, _viewer.Id)) != null);
+        Assert.Equal(visibility == ProfileVisibilitySetting.Public,
+            await Run<IReviewService, ReviewDto?>(s => s.GetReviewByIdAsync(review.Id, null)) != null);
+        Assert.NotNull(await Run<IReviewService, ReviewDto?>(s => s.GetReviewByIdAsync(review.Id, _target.Id)));
+
+        if (readable)
+            await Run<IReviewService>(s => s.VoteOnReviewAsync(review.Id, _viewer.Id, 1));
+        else
+            await Run<IReviewService>(s => Assert.ThrowsAsync<KeyNotFoundException>(() => s.VoteOnReviewAsync(review.Id, _viewer.Id, 1)));
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task Review_link_of_closed_account_is_not_found(bool banned)
+    {
+        var review = await ReviewAsync(_target.Id);
+        await using (var db = fx.CreateContext())
+        {
+            var author = await db.Users.SingleAsync(u => u.Id == _target.Id);
+            author.IsBanned = banned;
+            author.IsDeleted = !banned;
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Null(await Run<IReviewService, ReviewDto?>(s => s.GetReviewByIdAsync(review.Id, _viewer.Id)));
+        Assert.Null(await Run<IReviewService, ReviewDto?>(s => s.GetReviewByIdAsync(review.Id, null)));
+        await Run<IReviewService>(s => Assert.ThrowsAsync<KeyNotFoundException>(() => s.VoteOnReviewAsync(review.Id, _viewer.Id, 1)));
+    }
+
     [Theory, InlineData(true), InlineData(false)]
     public async Task Review_detail_vote_and_comments_are_closed(bool byViewer)
     {

@@ -169,8 +169,8 @@ namespace GGHub.Infrastructure.Services
                 throw new KeyNotFoundException(AppText.Get("reviews.reviewNotFoundForVote"));
             }
 
-            // Engelli tarafin incelemesi okunamiyor (GetReviewByIdAsync null doner), oylanamaz da.
-            if (await _context.AreBlockedAsync(userId, review.UserId))
+            // Okunamayan inceleme oylanamaz da: engelli taraf, gizli profil, kapali hesap.
+            if (!await ReadableReviews(userId).AnyAsync(r => r.Id == reviewId))
             {
                 throw new KeyNotFoundException(AppText.Get("reviews.reviewNotFoundForVote"));
             }
@@ -273,14 +273,27 @@ namespace GGHub.Infrastructure.Services
             return dto;
         }
 
+        /// <summary>
+        /// Izleyicinin acabilecegi incelemeler: kalici baglanti, oyun sayfasinin gizledigi incelemeyi dogrudan
+        /// acmamali. Kural ReviewCommentService.CheckReviewAccess ile ayni: kendi incelemesi her zaman; digerleri
+        /// icin engel yok, hesap acik ve profil izleyiciye gorunur olmali. Gizli profilin incelemesi oyun
+        /// sayfasinda suzulurken baglantisiyla herkese aciliyordu.
+        /// </summary>
+        private IQueryable<Review> ReadableReviews(int? viewerId) =>
+            _context.Reviews
+                .AsNoTracking()
+                .WhereNotBlockedWith(_context, viewerId, r => r.UserId)
+                .Where(r => r.UserId == viewerId ||
+                            (!r.User.IsDeleted && !r.User.IsBanned &&
+                             (r.User.ProfileVisibility == ProfileVisibilitySetting.Public ||
+                              (r.User.ProfileVisibility == ProfileVisibilitySetting.Followers && viewerId != null &&
+                               _context.Follows.Any(f => f.FolloweeId == r.UserId && f.FollowerId == viewerId)))));
+
         public async Task<ReviewDto?> GetReviewByIdAsync(int reviewId, int? currentUserId)
         {
-            // Engel iki yonlu keser: kalici inceleme baglantisi, oyun sayfasinin gizledigi incelemeyi
-            // dogrudan acmamali. Erisim yoksa inceleme hic yokmus gibi (404).
-            var review = await _context.Reviews
-                .AsNoTracking()
+            // Erisim yoksa inceleme hic yokmus gibi (404).
+            var review = await ReadableReviews(currentUserId)
                 .Where(r => r.Id == reviewId)
-                .WhereNotBlockedWith(_context, currentUserId, r => r.UserId)
                 .Select(r => new ReviewDto
                 {
                     Id = r.Id,
