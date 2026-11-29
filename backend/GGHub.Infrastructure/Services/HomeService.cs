@@ -14,6 +14,7 @@ namespace GGHub.Infrastructure.Services
         private readonly IGameService _gameService;
         private readonly IMemoryCache _cache;
         private static readonly Random _random = new();
+        private const int TopGamerCount = 10;
 
         public HomeService(GGHubDbContext context, IGameService gameService, IMemoryCache cache)
         {
@@ -195,7 +196,8 @@ namespace GGHub.Infrastructure.Services
                                 s.User.ProfileVisibility == GGHub.Core.Enums.ProfileVisibilitySetting.Public)
                     .OrderByDescending(s => s.CurrentXp)
                     .ThenBy(s => s.UserId)
-                    .Take(10)
+                    // 10 gosterilir; fazlasi, engelli kisiler elenince listenin dolu kalmasi icin.
+                    .Take(TopGamerCount * 2)
                     .Select(s => new LeaderboardDto
                     {
                         UserId = s.UserId,
@@ -208,7 +210,11 @@ namespace GGHub.Infrastructure.Services
             }) ?? new List<LeaderboardDto>();
 
             var leaderboardLocale = GGHub.Infrastructure.Localization.AppText.CurrentLocale();
+            // Onbellek herkese ortak: engel suzgeci okunduktan sonra, izleyiciye gore uygulanir.
+            var blockedIds = await _context.GetBlockedIdsAsync(currentUserId);
             viewModel.TopGamers = topGamers
+                .Where(g => !blockedIds.Contains(g.UserId))
+                .Take(TopGamerCount)
                 .Select(g => new LeaderboardDto
                 {
                     UserId = g.UserId,

@@ -37,6 +37,12 @@ namespace GGHub.Infrastructure.Services
                 throw new InvalidOperationException(AppText.Get("ratings.cannotRateOwnList"));
             }
 
+            // Engel iki yonlu keser: goremedigin listeye puan verilmez, sahibine bildirim gitmez.
+            if (await _context.AreBlockedAsync(userId, list.UserId))
+            {
+                throw new UnauthorizedAccessException(AppText.Get("ratings.viewPermissionDenied"));
+            }
+
             if (list.Visibility == ListVisibilitySetting.Private)
             {
                 throw new UnauthorizedAccessException(AppText.Get("ratings.viewPermissionDenied"));

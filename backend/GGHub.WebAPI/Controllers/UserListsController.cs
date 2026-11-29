@@ -139,14 +139,6 @@ namespace GGHub.WebAPI.Controllers
         [HttpGet("followed-by/{username}")]
         public async Task<IActionResult> GetFollowedLists(string username, [FromQuery] ListQueryParams queryParams)
         {
-            var targetUserProfile = await _profileService.GetProfileByUsernameAsync(username);
-            if (targetUserProfile == null)
-            {
-                return NotFound(AppText.Get("common.userNotFound"));
-            }
-
-            var targetUserId = targetUserProfile.Id;
-
             var currentUserIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
             if (currentUserIdClaim == null)
             {
@@ -154,6 +146,16 @@ namespace GGHub.WebAPI.Controllers
             }
 
             var currentUserId = int.Parse(currentUserIdClaim.Value);
+
+            // Profil izleyiciyle birlikte cozulur: kimliksiz cagri engeli hic gormuyordu. Engelde profil
+            // kabugu doner, icerigi (bu sekme) servis bos verir.
+            var targetUserProfile = await _profileService.GetProfileByUsernameAsync(username, currentUserId);
+            if (targetUserProfile == null)
+            {
+                return NotFound(AppText.Get("common.userNotFound"));
+            }
+
+            var targetUserId = targetUserProfile.Id;
             var result = await _userListService.GetFollowedListsByUserAsync(targetUserId, currentUserId, queryParams);
             return Ok(result);
         }

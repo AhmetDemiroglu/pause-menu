@@ -39,11 +39,7 @@ namespace GGHub.Infrastructure.Services
             var followee = await _context.Users.FirstOrDefaultAsync(u => u.UsernameNormalized == UsernameNormalizer.Normalize(followeeUsername) && !u.IsDeleted);
             if (followee == null || followee.Id == followerId) return false;
 
-            var isBlocked = await _context.UserBlocks
-                .AnyAsync(b => (b.BlockerId == followee.Id && b.BlockedId == followerId) ||
-                               (b.BlockerId == followerId && b.BlockedId == followee.Id));
-
-            if (isBlocked) return false;
+            if (await _context.AreBlockedAsync(followerId, followee.Id)) return false;
 
             var alreadyFollowing = await _context.Follows.AnyAsync(f => f.FollowerId == followerId && f.FolloweeId == followee.Id);
             if (alreadyFollowing) return true;
@@ -120,6 +116,9 @@ namespace GGHub.Infrastructure.Services
             if (listToFollow == null || listToFollow.UserId == userId) return false;
             if (listToFollow.Type != UserListType.Custom) return false;
 
+            // Engel iki yonlu keser: goremedigin liste takip edilmez, sahibine bildirim gitmez.
+            if (await _context.AreBlockedAsync(userId, listToFollow.UserId)) return false;
+
             if (listToFollow.Visibility == ListVisibilitySetting.Private) return false;
 
             if (listToFollow.Visibility == ListVisibilitySetting.Followers)
@@ -170,6 +169,8 @@ namespace GGHub.Infrastructure.Services
             var followers = await _context.Follows
                 .AsNoTracking()
                 .Where(f => f.FolloweeId == user.Id && !f.Follower.IsDeleted)
+                // Ucuncu kisinin listesinde bile engelli taraf gorunmez.
+                .WhereNotBlockedWith(_context, currentUserId, f => f.FollowerId)
                 .OrderByDescending(f => f.CreatedAt)
                 .Take(MaxFollowListSize)
                 .Select(f => new
@@ -226,6 +227,7 @@ namespace GGHub.Infrastructure.Services
             var following = await _context.Follows
                 .AsNoTracking()
                 .Where(f => f.FollowerId == user.Id && !f.Followee.IsDeleted)
+                .WhereNotBlockedWith(_context, currentUserId, f => f.FolloweeId)
                 .OrderByDescending(f => f.CreatedAt)
                 .Take(MaxFollowListSize)
                 .Select(f => new
@@ -276,10 +278,7 @@ namespace GGHub.Infrastructure.Services
             var recipient = await _context.Users.FirstOrDefaultAsync(u => u.UsernameNormalized == UsernameNormalizer.Normalize(messageDto.RecipientUsername));
             if (recipient == null) return null;
 
-            var isBlocked = await _context.UserBlocks.AnyAsync(b => (b.BlockerId == recipient.Id && b.BlockedId == senderId) ||
-                           (b.BlockerId == senderId && b.BlockedId == recipient.Id));
-
-            if (isBlocked)
+            if (await _context.AreBlockedAsync(senderId, recipient.Id))
             {
                 throw new InvalidOperationException(AppText.Get("messages.cannotMessageBlockedUser"));
             }
@@ -479,6 +478,21 @@ namespace GGHub.Infrastructure.Services
                 })
                 .ToListAsync();
 
+            // Engelden sonra gecmis okunabilir kalir (konusma listesi de oyle) ama okuma bilgisi karsiya
+            // gecmez: ne canli "okundu" olayi gider ne de sonradan acilan sohbette cift tik gorunur. Engel
+            // aninda zaten okunmus mesajlarin tiki durur.
+            var blockedSince = await _context.UserBlocks.AsNoTracking()
+                .Where(b => (b.BlockerId == userId && b.BlockedId == partner.Id) ||
+                            (b.BlockerId == partner.Id && b.BlockedId == userId))
+                .MinAsync(b => (DateTime?)b.BlockedAt);
+            if (blockedSince.HasValue)
+            {
+                foreach (var mine in messages.Where(m => m.SenderId == userId && m.ReadAt >= blockedSince))
+                {
+                    mine.ReadAt = null;
+                }
+            }
+
             // Thread'de yalnizca iki kisi var; enricher distinct id uzerinden calistigi icin
             // mesaj sayisindan bagimsiz olarak tek batch atilir.
             await _userDtoEnricher.EnrichAsync(
@@ -507,7 +521,7 @@ namespace GGHub.Infrastructure.Services
                 }
 
                 // Notify the sender that their messages have been read
-                var reader = await _context.Users.FindAsync(userId);
+                var reader = blockedSince.HasValue ? null : await _context.Users.FindAsync(userId);
                 if (reader != null)
                 {
                     await _hubNotificationService.MessageReadAsync(partner.Id, reader.Username);
@@ -554,6 +568,13 @@ namespace GGHub.Infrastructure.Services
                 .FirstOrDefaultAsync(f => f.FollowerId == blockedUser.Id && f.FolloweeId == blockerId);
             if (followerLink != null) _context.Follows.Remove(followerLink);
 
+            // Liste takipleri de kopar: kalsaydi liste sahibi oyun ekledikce bildirim uretmeye calisir,
+            // "takip ettigim listeler" acilamayan bir liste tasirdi.
+            _context.UserListFollows.RemoveRange(await _context.UserListFollows
+                .Where(f => (f.FollowerUserId == blockerId && f.FollowedList.UserId == blockedUser.Id) ||
+                            (f.FollowerUserId == blockedUser.Id && f.FollowedList.UserId == blockerId))
+                .ToListAsync());
+
             var block = new UserBlock { BlockerId = blockerId, BlockedId = blockedUser.Id };
             await _context.UserBlocks.AddAsync(block);
             var saved = await _context.SaveChangesAsync() > 0;
@@ -563,8 +584,25 @@ namespace GGHub.Infrastructure.Services
             {
                 if (followingLink != null) await _gamificationService.OnUnfollowedAsync(blockerId, blockedUser.Id);
                 if (followerLink != null) await _gamificationService.OnUnfollowedAsync(blockedUser.Id, blockerId);
+                await RefreshAfterBlockChangeAsync(blockerId, blockedUser.Id);
             }
             return saved;
+        }
+
+        /// <summary>
+        /// Engel konunca ya da kalkinca iki tarafin da izleyiciye ozel onbellekleri dusurulur (kisi
+        /// onerileri 10 dk bellekte kaliyor) ve zil rozeti tazelenir: engelli aktorun bildirimleri listeden
+        /// suzuldugu icin eski sayi yanlis kalirdi. Karsi tarafa giden tek sey kendi sayaci, kimden
+        /// geldigi belli degil.
+        /// </summary>
+        private async Task RefreshAfterBlockChangeAsync(int userA, int userB)
+        {
+            foreach (var userId in new[] { userA, userB })
+            {
+                _userSuggestionService.InvalidateSuggestions(userId);
+                await _hubNotificationService.UpdateUnreadNotificationCountAsync(
+                    userId, await _notificationService.GetUnreadCountAsync(userId));
+            }
         }
 
         public async Task<bool> UnblockUserAsync(int blockerId, string blockedUsername)
@@ -576,7 +614,9 @@ namespace GGHub.Infrastructure.Services
             if (block == null) return false;
 
             _context.UserBlocks.Remove(block);
-            return await _context.SaveChangesAsync() > 0;
+            var saved = await _context.SaveChangesAsync() > 0;
+            if (saved) await RefreshAfterBlockChangeAsync(blockerId, blockedUser.Id);
+            return saved;
         }
 
         public async Task<IEnumerable<BlockedUserDto>> GetBlockedUsersAsync(int userId)

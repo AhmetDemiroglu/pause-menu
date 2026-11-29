@@ -42,6 +42,11 @@ namespace GGHub.Infrastructure.Services
 
             if (list.UserId == userId.Value) return;
 
+            // Engel iki yonlu keser ve gorunurlukten once gelir: GetListDetailAsync listeyi kapatirken
+            // yorumlar (okuma, yazma, oylama) bu kapidan gectigi icin acik kaliyordu.
+            if (await _context.AreBlockedAsync(userId.Value, list.UserId))
+                throw new UnauthorizedAccessException(AppText.Get("comments.viewPermissionDenied"));
+
             if (list.Visibility == ListVisibilitySetting.Private)
                 throw new UnauthorizedAccessException(AppText.Get("comments.viewPermissionDenied"));
 
@@ -54,6 +59,33 @@ namespace GGHub.Infrastructure.Services
             }
         }
 
+        private Task<int> ListOwnerIdAsync(int listId) =>
+            _context.UserLists.Where(l => l.Id == listId).Select(l => l.UserId).FirstOrDefaultAsync();
+
+        /// <summary>
+        /// Yorum ya da bagli oldugu ust yorumlardan biri engelli tarafin mi. Okuma yolunda engelli yorum
+        /// altindaki yanitlarla birlikte gizlenir; gorunmeyen yoruma yanit, oy ve tekil okuma da kapalidir.
+        /// </summary>
+        private async Task<bool> IsHiddenByBlockAsync(int commentId, int viewerId)
+        {
+            var blockedIds = await _context.GetBlockedIdsAsync(viewerId);
+            if (blockedIds.Count == 0) return false;
+
+            int? cursor = commentId;
+            while (cursor is int id)
+            {
+                var row = await _context.UserListComments.AsNoTracking()
+                    .Where(c => c.Id == id)
+                    .Select(c => new { c.UserId, c.ParentCommentId })
+                    .FirstOrDefaultAsync();
+                if (row == null) return false;
+                if (blockedIds.Contains(row.UserId)) return true;
+                cursor = row.ParentCommentId;
+            }
+
+            return false;
+        }
+
         public async Task<UserListCommentDto> CreateCommentAsync(int listId, int userId, UserListCommentForCreationDto dto)
         {
             await CheckListVisibility(listId, userId);
@@ -61,7 +93,7 @@ namespace GGHub.Infrastructure.Services
             {
                 var parentCommentExists = await _context.UserListComments
                     .AnyAsync(c => c.Id == dto.ParentCommentId.Value && c.UserListId == listId);
-                if (!parentCommentExists)
+                if (!parentCommentExists || await IsHiddenByBlockAsync(dto.ParentCommentId.Value, userId))
                     throw new InvalidOperationException(AppText.Get("comments.parentNotFound"));
             }
 
@@ -81,7 +113,7 @@ namespace GGHub.Infrastructure.Services
             await _context.UserListComments.AddAsync(comment);
             await _context.SaveChangesAsync();
 
-            var listOwnerId = await _context.UserLists.Where(l => l.Id == listId).Select(l => l.UserId).FirstOrDefaultAsync();
+            var listOwnerId = await ListOwnerIdAsync(listId);
             await _gamificationService.OnCommentCreatedAsync(userId, "list", comment.Id, listOwnerId, comment.Content?.Trim().Length ?? 0);
 
             // Bildirim (self haric): yanit -> ust yorum sahibine; ust yorum -> liste sahibine.
@@ -96,7 +128,9 @@ namespace GGHub.Infrastructure.Services
                         .Where(c => c.Id == dto.ParentCommentId.Value)
                         .Select(c => c.UserId)
                         .FirstOrDefaultAsync();
-                    if (parentAuthorId != 0 && parentAuthorId != userId)
+                    // Ust yorumun yazari liste sahibiyle engelliyse listeyi acamaz: bildirim onu 403'e gotururdu.
+                    if (parentAuthorId != 0 && parentAuthorId != userId &&
+                        !await _context.AreBlockedAsync(parentAuthorId, listOwnerId))
                     {
                         await _notificationService.CreateNotificationAsync(
                             parentAuthorId,
@@ -131,7 +165,8 @@ namespace GGHub.Infrastructure.Services
                     dto.Content,
                     "social.mentionInCommentNotification",
                     $"/lists/{listId}",
-                    excludeUserIds: notifiedUserId.HasValue ? new[] { notifiedUserId.Value } : null);
+                    excludeUserIds: notifiedUserId.HasValue ? new[] { notifiedUserId.Value } : null,
+                    contentOwnerId: listOwnerId);
             }
 
             // Bot tepkisi (etiketlenen bot ya da yanitlanan bot yorumunun sahibi). Best-effort.
@@ -147,6 +182,10 @@ namespace GGHub.Infrastructure.Services
             var comment = await _context.UserListComments.FindAsync(commentId);
             if (comment == null) throw new KeyNotFoundException(AppText.Get("comments.notFound"));
             if (comment.UserId != userId) throw new UnauthorizedAccessException(AppText.Get("comments.editPermissionDenied"));
+
+            // Duzenleme de yazmadir: engelli liste sahibinin altindaki eski yorum degistirilemez (silinebilir).
+            if (await _context.AreBlockedAsync(userId, await ListOwnerIdAsync(comment.UserListId)))
+                throw new UnauthorizedAccessException(AppText.Get("comments.viewPermissionDenied"));
 
             await _aiPolicy.EnsureCanMentionAgentsAsync(userId, dto.Content);
 
@@ -176,8 +215,12 @@ namespace GGHub.Infrastructure.Services
         {
             await CheckListVisibility(listId, currentUserId);
 
+            // Ust yorumlar SQL'de suzulur (sayfalama ve toplam dogru kalsin), yanitlar agac kurulurken:
+            // engelli tarafin yorumu altindaki yanitlarla birlikte gizlenir.
+            var blockedIds = await _context.GetBlockedIdsAsync(currentUserId);
             var queryable = _context.UserListComments
                 .Where(c => c.UserListId == listId && c.ParentCommentId == null)
+                .WhereNotBlockedWith(_context, currentUserId, c => c.UserId)
                 .Include(c => c.User)
                 .Include(c => c.Votes)
                 .Include(c => c.Replies)
@@ -218,7 +261,7 @@ namespace GGHub.Infrastructure.Services
                     ? comment.Votes.FirstOrDefault(v => v.UserId == currentUserId.Value)?.Value ?? 0
                     : 0;
 
-                return MapToCommentDto(comment, comment.User, upvotes, downvotes, currentUserVote, currentUserId);
+                return MapToCommentDto(comment, comment.User, upvotes, downvotes, currentUserVote, currentUserId, blockedIds);
             }).ToList();
 
             // Ic ice yanitlarin sahipleri dahil, tum agac icin tek batch.
@@ -238,6 +281,8 @@ namespace GGHub.Infrastructure.Services
             if (comment == null) throw new KeyNotFoundException(AppText.Get("comments.notFound"));
 
             await CheckListVisibility(comment.UserListId, userId);
+            if (await IsHiddenByBlockAsync(commentId, userId))
+                throw new KeyNotFoundException(AppText.Get("comments.notFound"));
 
             if (comment.UserId == userId)
                 throw new InvalidOperationException(AppText.Get("comments.cannotVoteOwnComment"));
@@ -274,8 +319,9 @@ namespace GGHub.Infrastructure.Services
 
             var success = await _context.SaveChangesAsync() > 0;
 
-            // Self zaten yukarida engelli (comment.UserId == userId -> throw).
-            if (success && willUpvote)
+            // Self zaten yukarida engelli (comment.UserId == userId -> throw). Yorum sahibi liste sahibiyle
+            // engelliyse listeyi acamaz, bildirim de gitmez.
+            if (success && willUpvote && !await _context.AreBlockedAsync(comment.UserId, await ListOwnerIdAsync(comment.UserListId)))
             {
                 await _notificationService.CreateNotificationAsync(
                     comment.UserId,
@@ -302,6 +348,8 @@ namespace GGHub.Infrastructure.Services
             }
 
             await CheckListVisibility(comment.UserListId, currentUserId);
+            if (await IsHiddenByBlockAsync(commentId, currentUserId))
+                throw new KeyNotFoundException(AppText.Get("comments.notFound"));
 
             var upvotes = comment.Votes.Count(v => v.Value == 1);
             var downvotes = comment.Votes.Count(v => v.Value == -1);
@@ -328,7 +376,8 @@ namespace GGHub.Infrastructure.Services
             }
         }
 
-        private UserListCommentDto MapToCommentDto(UserListComment comment, User user, int up, int down, int vote, int? currentUserId)
+        private UserListCommentDto MapToCommentDto(
+            UserListComment comment, User user, int up, int down, int vote, int? currentUserId, IReadOnlySet<int>? blockedIds = null)
         {
             var dto = new UserListCommentDto
             {
@@ -354,6 +403,7 @@ namespace GGHub.Infrastructure.Services
             if (comment.Replies != null && comment.Replies.Any())
             {
                 dto.Replies = comment.Replies
+                    .Where(r => blockedIds == null || !blockedIds.Contains(r.UserId))
                     .OrderByDescending(r => r.CreatedAt)
                     .Select(reply =>
                     {
@@ -362,7 +412,7 @@ namespace GGHub.Infrastructure.Services
                         var replyUserVote = currentUserId.HasValue
                             ? reply.Votes?.FirstOrDefault(v => v.UserId == currentUserId.Value)?.Value ?? 0
                             : 0;
-                        return MapToCommentDto(reply, reply.User, replyUpvotes, replyDownvotes, replyUserVote, currentUserId);
+                        return MapToCommentDto(reply, reply.User, replyUpvotes, replyDownvotes, replyUserVote, currentUserId, blockedIds);
                     })
                     .ToList();
             }

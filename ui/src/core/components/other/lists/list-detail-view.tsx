@@ -36,7 +36,7 @@ export function ListDetailView({ initialList = null }: ListDetailViewProps) {
     const listId = Number(params.listId);
 
     const queryClient = useQueryClient();
-    const { user } = useAuth();
+    const { user, isLoading: authLoading } = useAuth();
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [listToEdit, setListToEdit] = useState<UserListDetail | null>(null);
@@ -48,6 +48,7 @@ export function ListDetailView({ initialList = null }: ListDetailViewProps) {
         data: listDetail,
         isLoading,
         error: listError,
+        isFetchedAfterMount,
     } = useQuery<UserListDetail>({
         queryKey: ["list-detail", listId],
         queryFn: () => listApi.getListDetail(listId),
@@ -68,11 +69,14 @@ export function ListDetailView({ initialList = null }: ListDetailViewProps) {
 
     // Yetkili istek reddedildi (gizli liste, engel): anonim sunucu verisi ekranda KALMAZ.
     const accessDenied = isAccessDenied(listError);
+    // Giris yapmis kullanicida yorumlar, yetkili liste istegi sonuclanmadan istenmez: erisim yoksa
+    // yorum istegi de reddedilip ekrana gereksiz hata bildirimi dusuyordu.
+    const commentsReady = !authLoading && (!user || isFetchedAfterMount);
 
     const { data: myRatingData } = useQuery({
         queryKey: ["my-list-rating", listId, user?.id],
         queryFn: () => listRatingApi.getMyListRating(listId),
-        enabled: !!listDetail && !!user && !accessDenied,
+        enabled: !!listDetail && !!user && commentsReady && !accessDenied,
         staleTime: 1000 * 60 * 5,
         meta: { suppressGlobalToast: true },
         retry: false,
@@ -366,7 +370,7 @@ export function ListDetailView({ initialList = null }: ListDetailViewProps) {
                     )}
                 </div>
             )}
-            <ListCommentSection listId={listId} />
+            {commentsReady ? <ListCommentSection listId={listId} /> : null}
             <AddGameToListModal
                 isOpen={isAddGameModalOpen}
                 onClose={() => setIsAddGameModalOpen(false)}

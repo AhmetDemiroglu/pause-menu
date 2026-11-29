@@ -36,6 +36,11 @@ namespace GGHub.Infrastructure.Services
             string? link = null,
             int? actorUserId = null)
         {
+            // Engelin yazma tarafindaki SON kapisi: aktorle alici arasinda (hangi yonde olursa olsun) engel
+            // varsa satir, SignalR olayi ve push uretilmez. Bildirimin tek uretim noktasi burasi oldugu icin
+            // cagiranlardan biri kendi kontrolunu unutsa bile engelli taraftan bildirim gitmez.
+            if (actorUserId.HasValue && await _context.AreBlockedAsync(recipientUserId, actorUserId.Value)) return;
+
             // Kullanici tercihi burada uygulaniyor: bildirimin TEK uretim noktasi bu metot,
             // dolayisiyla kapatilan tip icin ne DB satiri, ne SignalR olayi, ne de push uretilir.
             // Kullanici "bu bildirimi almak istemiyorum" dediginde zil ekraninda da gorunmemesi
@@ -107,9 +112,8 @@ namespace GGHub.Infrastructure.Services
 
         public async Task<IEnumerable<NotificationDto>> GetUserNotificationsAsync(int userId)
         {
-            var notifications = await _context.Notifications
+            var notifications = await VisibleNotifications(userId)
                 .AsNoTracking()
-                .Where(n => n.RecipientUserId == userId)
                 .OrderByDescending(n => n.CreatedAt)
                 .Take(50) // Son 50 bildirim
                 .Select(n => new
@@ -188,9 +192,22 @@ namespace GGHub.Infrastructure.Services
 
         public async Task<int> GetUnreadCountAsync(int userId)
         {
-            return await _context.Notifications
-                .Where(n => n.RecipientUserId == userId && !n.IsRead)
+            return await VisibleNotifications(userId)
+                .Where(n => !n.IsRead)
                 .CountAsync();
+        }
+
+        /// <summary>
+        /// Alicinin gorebildigi bildirimler: engelli aktorun engelden ONCE uretilmis bildirimleri zil
+        /// listesinde ve rozette gorunmez. Satir silinmez, yalniz suzulur; engel kalkinca geri gelir.
+        /// Liste ve sayac ayni kaynaktan okur ki rozet, listede olmayan bir bildirimi saymasin.
+        /// </summary>
+        private IQueryable<Notification> VisibleNotifications(int userId)
+        {
+            var blockedIds = _context.BlockedIdsOf(userId);
+            return _context.Notifications.Where(n =>
+                n.RecipientUserId == userId &&
+                (n.ActorUserId == null || !blockedIds.Contains(n.ActorUserId.Value)));
         }
         public async Task<bool> MarkAsReadAsync(int notificationId, int userId)
         {

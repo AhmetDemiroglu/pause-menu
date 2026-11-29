@@ -79,7 +79,8 @@ namespace GGHub.WebAPI.Controllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return Forbid(ex.Message);
+                // Forbid(string) kimlik dogrulama SEMASI bekler, mesaj degil; sema yoksa 500 uretir.
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
             }
         }
 

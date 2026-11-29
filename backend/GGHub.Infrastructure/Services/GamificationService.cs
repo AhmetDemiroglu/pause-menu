@@ -378,7 +378,7 @@ namespace GGHub.Infrastructure.Services
 
         private sealed record LeaderboardRow(int UserId, string Username, string? ProfileImageUrl, int Level, int Xp);
 
-        public async Task<LeaderboardPageDto> GetLeaderboardAsync(string? period, int page)
+        public async Task<LeaderboardPageDto> GetLeaderboardAsync(string? period, int page, int? viewerId = null)
         {
             var normalizedPeriod = string.Equals(period, "week", StringComparison.OrdinalIgnoreCase) ? "week" : "all";
             var safePage = Math.Clamp(page, 1, LeaderboardMaxPage);
@@ -392,6 +392,9 @@ namespace GGHub.Infrastructure.Services
                     : await QueryAllTimeAsync(safePage);
             }) ?? new List<LeaderboardRow>();
 
+            // Onbellek izleyiciler arasinda ORTAK: engel suzgeci okunduktan sonra uygulanir. Sira numarasi
+            // suzmeden once verilir, yani gizlenen kisi digerlerinin sirasini kaydirmaz.
+            var blockedIds = await _context.GetBlockedIdsAsync(viewerId);
             var hasMore = rows.Count > LeaderboardPageSize && safePage < LeaderboardMaxPage;
             return new LeaderboardPageDto
             {
@@ -408,7 +411,7 @@ namespace GGHub.Infrastructure.Services
                     Level = r.Level,
                     LevelName = GamificationCatalog.LevelName(r.Level, locale),
                     Xp = r.Xp,
-                }).ToList(),
+                }).Where(e => !blockedIds.Contains(e.UserId)).ToList(),
             };
         }
 

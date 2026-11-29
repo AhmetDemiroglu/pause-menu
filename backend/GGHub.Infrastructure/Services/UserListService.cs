@@ -246,13 +246,7 @@ namespace GGHub.Infrastructure.Services
             {
                 // Engel iki yonlu keser: liste Public olsa bile engelli tarafa acilmaz,
                 // aksi halde profil sekmesi kapaliyken liste linki acik kapi kaliyordu.
-                var isBlocked = await _context.UserBlocks
-                    .AsNoTracking()
-                    .AnyAsync(b =>
-                        (b.BlockerId == currentUserId.Value && b.BlockedId == listMeta.UserId) ||
-                        (b.BlockerId == listMeta.UserId && b.BlockedId == currentUserId.Value));
-
-                if (isBlocked)
+                if (await _context.AreBlockedAsync(currentUserId.Value, listMeta.UserId))
                     throw new UnauthorizedAccessException(AppText.Get("lists.viewPermissionDenied"));
 
                 if (listMeta.Visibility == ListVisibilitySetting.Private)
@@ -321,6 +315,7 @@ namespace GGHub.Infrastructure.Services
             // Istek listesi ve favoriler sistem listesidir; kendi sayfalarinda gorunur, kesfette degil.
             var baseQuery = _context.UserLists
                 .WhereOwnerActive()
+                .WhereNotBlockedWith(_context, currentUserId, l => l.UserId)
                 .Where(l => l.Type == UserListType.Custom)
                 .Where(l =>
                     l.Visibility == ListVisibilitySetting.Public ||
@@ -397,6 +392,23 @@ namespace GGHub.Infrastructure.Services
         }
         public async Task<PaginatedResult<UserListPublicDto>> GetFollowedListsByUserAsync(int targetUserId, int currentUserId, ListQueryParams queryParams)
         {
+            // Baskasinin takip ettigi listeler profil icerigidir: ayni kapidan gecer (engel + profil
+            // gorunurlugu), erisim yoksa diger profil sekmeleri gibi bos doner.
+            if (targetUserId != currentUserId)
+            {
+                var target = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == targetUserId);
+                if (target == null || !await ProfileContentAccess.CanViewContentAsync(_context, target, currentUserId))
+                {
+                    return new PaginatedResult<UserListPublicDto>
+                    {
+                        Items = new List<UserListPublicDto>(),
+                        TotalCount = 0,
+                        Page = queryParams.Page,
+                        PageSize = queryParams.PageSize
+                    };
+                }
+            }
+
             var followedListIdsQuery = _context.UserListFollows
                 .Where(f => f.FollowerUserId == targetUserId)
                 .Select(f => f.FollowedListId);
@@ -405,6 +417,8 @@ namespace GGHub.Infrastructure.Services
                 .Where(l => followedListIdsQuery.Contains(l.Id))
                 .Where(l => l.Type == UserListType.Custom)
                 .WhereOwnerActive()
+                // Engelden once takip edilmis liste satiri kalmis olabilir.
+                .WhereNotBlockedWith(_context, currentUserId, l => l.UserId)
                 .Where(l =>
                     l.Visibility == ListVisibilitySetting.Public ||
                     l.UserId == currentUserId ||

@@ -57,7 +57,7 @@ namespace GGHub.WebAPI.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> GetLeaderboard([FromQuery] string? period, [FromQuery] int page = 1)
         {
-            return Ok(await _gamificationService.GetLeaderboardAsync(period, page));
+            return Ok(await _gamificationService.GetLeaderboardAsync(period, page, CurrentUserId));
         }
 
         /// <summary>Oturum sahibinin XP hareketleri (yeniden eskiye).</summary>

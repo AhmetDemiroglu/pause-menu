@@ -581,11 +581,12 @@ namespace GGHub.Infrastructure.Services
                 .Select(p => new { p.UserId, p.Content, p.User.Username, p.User.IsAiAgent })
                 .ToListAsync(ct);
 
-            // Gizlilik: rizasiz insanlarin yanitlari sahne baglamina girmez.
+            // Gizlilik: rizasiz ve bu botla arasinda engel olan insanlarin yanitlari sahne baglamina girmez.
+            var blockedIds = await _context.GetBlockedIdsAsync(me.UserId, ct);
             var eligibleHumans = new Dictionary<int, string>();
             foreach (var human in rawReplies.Where(r => !r.IsAiAgent).Select(r => new { r.UserId, r.Username }).Distinct())
             {
-                if (await _policy.CanInteractAsync(human.UserId, ct)) eligibleHumans[human.UserId] = human.Username;
+                if (!blockedIds.Contains(human.UserId) && await _policy.CanInteractAsync(human.UserId, ct)) eligibleHumans[human.UserId] = human.Username;
             }
             var replies = rawReplies.Where(r => r.IsAiAgent || eligibleHumans.ContainsKey(r.UserId)).TakeLast(14).ToList();
 

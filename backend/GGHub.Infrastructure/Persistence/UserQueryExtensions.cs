@@ -35,9 +35,7 @@ namespace GGHub.Infrastructure.Persistence
             GGHubDbContext context,
             int currentUserId)
         {
-            return users.Where(u => !context.UserBlocks.Any(b =>
-                (b.BlockerId == currentUserId && b.BlockedId == u.Id) ||
-                (b.BlockerId == u.Id && b.BlockedId == currentUserId)));
+            return users.WhereNotBlockedWith(context, currentUserId, u => u.Id);
         }
     }
 }

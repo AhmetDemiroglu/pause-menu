@@ -33,7 +33,8 @@ namespace GGHub.Application.Interfaces
         Task<UserStatsDto> GetUserStatsAsync(int userId);
         /// <param name="includeProgress">Ilerleme sayilari (ornegin gizli istek listesi) yalniz profil sahibine.</param>
         Task<UserAchievementsDto> GetAchievementsAsync(int userId, bool includeProgress);
-        Task<LeaderboardPageDto> GetLeaderboardAsync(string? period, int page);
+        /// <param name="viewerId">Verilirse engelli taraflar listeden dusulur (sira numaralari degismez).</param>
+        Task<LeaderboardPageDto> GetLeaderboardAsync(string? period, int page, int? viewerId = null);
         Task<XpHistoryPageDto> GetHistoryAsync(int userId, int page);
     }
 }

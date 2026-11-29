@@ -54,8 +54,12 @@ namespace GGHub.Infrastructure.Services
                 })
                 .ToListAsync(ct);
 
-            var byKey = rows.ToDictionary(r => r.PersonaKey);
-            var agents = rows.Select(r => new AiClubAgentDto
+            // Izleyicinin engelledigi bot kulupte de gorunmez (akis ve oneri seridiyle ayni). Sayaclar geneldir.
+            var blockedIds = await _context.GetBlockedIdsAsync(viewerId, ct);
+            var visibleRows = rows.Where(r => !blockedIds.Contains(r.UserId)).ToList();
+
+            var byKey = visibleRows.ToDictionary(r => r.PersonaKey);
+            var agents = visibleRows.Select(r => new AiClubAgentDto
             {
                 User = new UserDto
                 {
@@ -93,6 +97,11 @@ namespace GGHub.Infrastructure.Services
             // Son bot mesajlari: etiketler okunur ada cevrilir (rizasiz kullanici "@bir kullanici").
             var recent = await _context.Posts.AsNoTracking()
                 .Where(p => agentIds.Contains(p.UserId) && p.Content != null && p.RepostOfPostId == null)
+                .WhereNotBlockedWith(_context, viewerId, p => p.UserId)
+                // Satira dokununca kok gonderi acilir: kokun yazari ya da satirda adi gecen kisi engelliyse satir da gizli.
+                .Where(p => blockedIds.Count == 0 ||
+                            ((p.ParentPost == null || !blockedIds.Contains(p.ParentPost.UserId)) &&
+                             !p.Mentions.Any(m => m.TargetUserId != null && blockedIds.Contains(m.TargetUserId.Value))))
                 .OrderByDescending(p => p.CreatedAt)
                 .Take(8)
                 .Select(p => new { p.Id, p.ParentPostId, p.Content, p.CreatedAt, p.User.Username, p.User.FirstName, p.User.ProfileImageUrl })
@@ -135,9 +144,7 @@ namespace GGHub.Infrastructure.Services
             limit = Math.Clamp(limit, 1, 20);
 
             var followingIds = _context.Follows.Where(f => f.FollowerId == viewerId).Select(f => f.FolloweeId);
-            var blockedIds = _context.UserBlocks
-                .Where(b => b.BlockerId == viewerId || b.BlockedId == viewerId)
-                .Select(b => b.BlockerId == viewerId ? b.BlockedId : b.BlockerId);
+            var blockedIds = _context.BlockedIdsOf(viewerId);
 
             var viewerLang = AiLanguage.Viewer();
             var rows = await _context.AiAgentProfiles.AsNoTracking()

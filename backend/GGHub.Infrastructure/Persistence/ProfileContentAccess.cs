@@ -31,13 +31,7 @@ namespace GGHub.Infrastructure.Persistence
 
             if (currentUserId.HasValue)
             {
-                var isBlocked = await context.UserBlocks
-                    .AsNoTracking()
-                    .AnyAsync(b =>
-                        (b.BlockerId == currentUserId.Value && b.BlockedId == targetUser.Id) ||
-                        (b.BlockerId == targetUser.Id && b.BlockedId == currentUserId.Value));
-
-                if (isBlocked) return false;
+                if (await context.AreBlockedAsync(currentUserId.Value, targetUser.Id)) return false;
             }
 
             var isFollowing = currentUserId.HasValue &&

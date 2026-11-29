@@ -152,7 +152,7 @@ namespace GGHub.Infrastructure.Services
                 if (!await UnderPostCapAsync(rootId, settings.MaxAgentRepliesPerPost)) return;
 
                 var content = await _context.Posts.AsNoTracking().Where(p => p.Id == postId).Select(p => p.Content).FirstOrDefaultAsync();
-                var agent = await PickAgentAsync(await LanguageOfAsync(authorId, content));
+                var agent = await PickAgentAsync(await LanguageOfAsync(authorId, content), authorId);
                 if (agent is null) return;
 
                 var delay = isFirst
@@ -196,7 +196,7 @@ namespace GGHub.Infrastructure.Services
                 var isFirst = reviewCount <= 1;
                 if (!isFirst && Random.Shared.NextDouble() >= LaterReviewCommentChance) return;
 
-                var agent = await PickAgentAsync(await LanguageOfAsync(authorId, content));
+                var agent = await PickAgentAsync(await LanguageOfAsync(authorId, content), authorId);
                 if (agent is null) return;
 
                 await AddTaskAsync(agent.Value, AiAgentTaskType.CommentOnReview,
@@ -327,7 +327,7 @@ namespace GGHub.Infrastructure.Services
                 var isFirst = commentable <= 1;
                 if (!isFirst && Random.Shared.NextDouble() >= LaterListCommentChance) return;
 
-                var agent = await PickAgentAsync(await LanguageOfAsync(ownerId, $"{list.Name} {list.Description}"));
+                var agent = await PickAgentAsync(await LanguageOfAsync(ownerId, $"{list.Name} {list.Description}"), ownerId);
                 if (agent is null) return;
 
                 await AddTaskAsync(agent.Value, AiAgentTaskType.CommentOnList,
@@ -366,11 +366,15 @@ namespace GGHub.Infrastructure.Services
             return AiLanguage.FromLocale(locale);
         }
 
-        /// <summary>Rastgele acik bot; dil verildiyse o dildekilerden (yoksa herhangi biri).</summary>
-        private async Task<int?> PickAgentAsync(string? lang)
+        /// <summary>
+        /// Rastgele acik bot; dil verildiyse o dildekilerden (yoksa herhangi biri). Kullanicinin
+        /// engelledigi bot secilmez: gorev nasilsa yazilamaz, kullanicinin tepki hakki bosa gider.
+        /// </summary>
+        private async Task<int?> PickAgentAsync(string? lang, int humanId)
         {
             var agents = await _context.AiAgentProfiles
                 .Where(p => p.IsEnabled && !p.User.IsDeleted && !p.User.IsBanned)
+                .WhereNotBlockedWith(_context, humanId, p => p.UserId)
                 .Select(p => new { p.UserId, p.Language })
                 .ToListAsync();
             var sameLanguage = agents.Where(a => a.Language == lang).ToList();
@@ -410,6 +414,9 @@ namespace GGHub.Infrastructure.Services
             int? targetUserId = null, int? targetPostId = null, int? targetReviewId = null, int? triggerMessageId = null,
             int? targetCommentId = null, int? targetListId = null)
         {
+            // Botla arasinda engel olan kullanici icin gorev hic acilmaz (etiket, DM, yanit, liste yorumu).
+            if (targetUserId is int human && await _context.AreBlockedAsync(agentId, human)) return;
+
             var task = new AiAgentTask
             {
                 AgentUserId = agentId,

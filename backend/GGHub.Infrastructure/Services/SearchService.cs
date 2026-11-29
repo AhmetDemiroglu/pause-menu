@@ -74,6 +74,7 @@ namespace GGHub.Infrastructure.Services
                 : await _context.Users
                 .Where(u => u.UsernameNormalized!.Contains(lower) && !u.IsDeleted)
                 .WhereVisibleTo(_context, currentUserId)
+                .WhereNotBlockedWith(_context, currentUserId, u => u.Id)
                 .Take(5)
                 .Select(u => new SearchResultDto
                 {
@@ -90,19 +91,14 @@ namespace GGHub.Infrastructure.Services
 
         public async Task<IEnumerable<SearchResultDto>> SearchMessageableUsersAsync(string query, int currentUserId)
         {
-            var blockedUserIds = await _context.UserBlocks
-                .Where(b => b.BlockerId == currentUserId || b.BlockedId == currentUserId)
-                .Select(b => b.BlockerId == currentUserId ? b.BlockedId : b.BlockerId)
-                .ToListAsync();
-
             // Mesaj atılabilir kullanıcılar: engellenmemiş, mesajı kapalı olmayan ve
             // gizlilik kuralını sağlayan (herkes; ya da "takip edenler" ayarında beni
             // takip eden) kullanıcılar.
             var messageable = _context.Users
                 .Where(u => !u.IsDeleted
                             && u.Id != currentUserId
-                            && !blockedUserIds.Contains(u.Id)
                             && u.MessageSetting != MessagePrivacySetting.None)
+                .WhereNotBlockedWith(_context, currentUserId)
                 .Where(u =>
                     u.MessageSetting == MessagePrivacySetting.Everyone ||
                     (u.MessageSetting == MessagePrivacySetting.Following &&
@@ -253,9 +249,7 @@ namespace GGHub.Infrastructure.Services
                         l.UserId == currentUserId ||
                         (l.Visibility == ListVisibilitySetting.Followers &&
                          _context.Follows.Any(f => f.FolloweeId == l.UserId && f.FollowerId == currentUserId)))
-                    .Where(l => !_context.UserBlocks.Any(b =>
-                        (b.BlockerId == currentUserId && b.BlockedId == l.UserId) ||
-                        (b.BlockerId == l.UserId && b.BlockedId == currentUserId)))
+                    .WhereNotBlockedWith(_context, currentUserId, l => l.UserId)
                     .Select(l => new
                     {
                         l.Id,

@@ -169,6 +169,12 @@ namespace GGHub.Infrastructure.Services
                 throw new KeyNotFoundException(AppText.Get("reviews.reviewNotFoundForVote"));
             }
 
+            // Engelli tarafin incelemesi okunamiyor (GetReviewByIdAsync null doner), oylanamaz da.
+            if (await _context.AreBlockedAsync(userId, review.UserId))
+            {
+                throw new KeyNotFoundException(AppText.Get("reviews.reviewNotFoundForVote"));
+            }
+
             if (review.UserId == userId)
             {
                 throw new InvalidOperationException(AppText.Get("reviews.cannotVoteOwnReview"));
@@ -269,9 +275,12 @@ namespace GGHub.Infrastructure.Services
 
         public async Task<ReviewDto?> GetReviewByIdAsync(int reviewId, int? currentUserId)
         {
+            // Engel iki yonlu keser: kalici inceleme baglantisi, oyun sayfasinin gizledigi incelemeyi
+            // dogrudan acmamali. Erisim yoksa inceleme hic yokmus gibi (404).
             var review = await _context.Reviews
                 .AsNoTracking()
                 .Where(r => r.Id == reviewId)
+                .WhereNotBlockedWith(_context, currentUserId, r => r.UserId)
                 .Select(r => new ReviewDto
                 {
                     Id = r.Id,
@@ -339,12 +348,7 @@ namespace GGHub.Infrastructure.Services
                      userId != null &&
                      _context.Follows.Any(f => f.FolloweeId == r.User.Id && f.FollowerId == userId)));
 
-            if (userId.HasValue)
-            {
-                reviewsQuery = reviewsQuery.Where(r => !_context.UserBlocks.Any(b =>
-                    (b.BlockerId == userId.Value && b.BlockedId == r.UserId) ||
-                    (b.BlockerId == r.UserId && b.BlockedId == userId.Value)));
-            }
+            reviewsQuery = reviewsQuery.WhereNotBlockedWith(_context, userId, r => r.UserId);
 
             var reviews = await reviewsQuery
                 .Include(r => r.User)

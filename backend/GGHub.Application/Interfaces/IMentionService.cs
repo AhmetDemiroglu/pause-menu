@@ -27,12 +27,17 @@ namespace GGHub.Application.Interfaces
         /// Ayni olay icin ZATEN bildirim almis kullanicilar. Ust yorum sahibini de etiketleyen
         /// bir yanit, iki degil TEK bildirim uretsin diye buraya gecilir.
         /// </param>
+        /// <param name="contentOwnerId">
+        /// Yorumun yapildigi icerigin (liste, inceleme) sahibi. Onunla aralarinda engel olan kisi
+        /// icerigi acamaz; "senden bahsetti" bildirimi onu hata sayfasina gotururdu, gonderilmez.
+        /// </param>
         Task NotifyMentionsAsync(
             int actorUserId,
             string? content,
             string messageKey,
             string link,
-            IEnumerable<int>? excludeUserIds = null);
+            IEnumerable<int>? excludeUserIds = null,
+            int? contentOwnerId = null);
 
         /// <summary>
         /// Duzenleme akisi: yalnizca YENI eklenen bahislere bildirim gonderir.
@@ -57,13 +62,15 @@ namespace GGHub.Application.Interfaces
         /// Standart suzgecler (silinmis/banli, profil gorunurlugu, cift yonlu
         /// engel, kendine bildirim yok) burada da uygulanir. Icerige OZEL
         /// gorunurluk (ornegin gonderinin takipcilere kapali olmasi) cagiranin
-        /// sorumlulugundadir; bu servis gonderiyi bilmez.
+        /// sorumlulugundadir; bu servis gonderiyi bilmez. contentOwnerId icin bkz. NotifyMentionsAsync
+        /// (burada: yanitlanan ana gonderinin yazari).
         /// </summary>
         Task NotifyUserIdsAsync(
             int actorUserId,
             IEnumerable<int> recipientUserIds,
             string messageKey,
             string link,
-            IEnumerable<int>? excludeUserIds = null);
+            IEnumerable<int>? excludeUserIds = null,
+            int? contentOwnerId = null);
     }
 }

@@ -57,11 +57,7 @@ namespace GGHub.Infrastructure.Services
             if (userId.HasValue)
             {
                 // Cift yonlu engel: taraflardan biri digerini engellediyse erisim yok.
-                var isBlocked = await _context.UserBlocks.AnyAsync(b =>
-                    (b.BlockerId == userId.Value && b.BlockedId == review.UserId) ||
-                    (b.BlockerId == review.UserId && b.BlockedId == userId.Value));
-
-                if (isBlocked)
+                if (await _context.AreBlockedAsync(userId.Value, review.UserId))
                     throw new UnauthorizedAccessException(AppText.Get("reviewComments.blocked"));
             }
 
@@ -72,6 +68,33 @@ namespace GGHub.Infrastructure.Services
                 throw new KeyNotFoundException(AppText.Get("reviewComments.reviewNotFound"));
         }
 
+        private Task<int> ReviewOwnerIdAsync(int reviewId) =>
+            _context.Reviews.Where(r => r.Id == reviewId).Select(r => r.UserId).FirstOrDefaultAsync();
+
+        /// <summary>
+        /// Yorum ya da bagli oldugu ust yorumlardan biri engelli tarafin mi. Okuma yolunda engelli yorum
+        /// altindaki yanitlarla birlikte gizlenir; gorunmeyen yoruma yanit, oy ve tekil okuma da kapalidir.
+        /// </summary>
+        private async Task<bool> IsHiddenByBlockAsync(int commentId, int viewerId)
+        {
+            var blockedIds = await _context.GetBlockedIdsAsync(viewerId);
+            if (blockedIds.Count == 0) return false;
+
+            int? cursor = commentId;
+            while (cursor is int id)
+            {
+                var row = await _context.ReviewComments.AsNoTracking()
+                    .Where(c => c.Id == id)
+                    .Select(c => new { c.UserId, c.ParentCommentId })
+                    .FirstOrDefaultAsync();
+                if (row == null) return false;
+                if (blockedIds.Contains(row.UserId)) return true;
+                cursor = row.ParentCommentId;
+            }
+
+            return false;
+        }
+
         public async Task<ReviewCommentDto> CreateCommentAsync(int reviewId, int userId, ReviewCommentForCreationDto dto)
         {
             await CheckReviewAccess(reviewId, userId);
@@ -80,7 +103,7 @@ namespace GGHub.Infrastructure.Services
             {
                 var parentCommentExists = await _context.ReviewComments
                     .AnyAsync(c => c.Id == dto.ParentCommentId.Value && c.ReviewId == reviewId);
-                if (!parentCommentExists)
+                if (!parentCommentExists || await IsHiddenByBlockAsync(dto.ParentCommentId.Value, userId))
                     throw new InvalidOperationException(AppText.Get("reviewComments.parentNotFound"));
             }
 
@@ -100,7 +123,7 @@ namespace GGHub.Infrastructure.Services
             await _context.ReviewComments.AddAsync(comment);
             await _context.SaveChangesAsync();
 
-            var reviewOwnerId = await _context.Reviews.Where(r => r.Id == reviewId).Select(r => r.UserId).FirstOrDefaultAsync();
+            var reviewOwnerId = await ReviewOwnerIdAsync(reviewId);
             await _gamificationService.OnCommentCreatedAsync(userId, "review", comment.Id, reviewOwnerId, comment.Content?.Trim().Length ?? 0);
 
             // Bildirim (self haric): yanit -> ust yorum sahibine; kok yorum -> inceleme sahibine.
@@ -115,7 +138,9 @@ namespace GGHub.Infrastructure.Services
                         .Where(c => c.Id == dto.ParentCommentId.Value)
                         .Select(c => c.UserId)
                         .FirstOrDefaultAsync();
-                    if (parentAuthorId != 0 && parentAuthorId != userId)
+                    // Ust yorumun yazari inceleme sahibiyle engelliyse incelemeyi acamaz: bildirim onu 404'e gotururdu.
+                    if (parentAuthorId != 0 && parentAuthorId != userId &&
+                        !await _context.AreBlockedAsync(parentAuthorId, reviewOwnerId))
                     {
                         await _notificationService.CreateNotificationAsync(
                             parentAuthorId,
@@ -149,7 +174,8 @@ namespace GGHub.Infrastructure.Services
                     dto.Content,
                     "social.mentionInCommentNotification",
                     $"/reviews/{reviewId}",
-                    excludeUserIds: notifiedUserId.HasValue ? new[] { notifiedUserId.Value } : null);
+                    excludeUserIds: notifiedUserId.HasValue ? new[] { notifiedUserId.Value } : null,
+                    contentOwnerId: reviewOwnerId);
             }
 
             // Bot incelemesine gelen insan yorumu: inceleme sahibi bot cevap verir. Best-effort.
@@ -165,6 +191,10 @@ namespace GGHub.Infrastructure.Services
             var comment = await _context.ReviewComments.FindAsync(commentId);
             if (comment == null) throw new KeyNotFoundException(AppText.Get("reviewComments.notFound"));
             if (comment.UserId != userId) throw new UnauthorizedAccessException(AppText.Get("reviewComments.editPermissionDenied"));
+
+            // Duzenleme de yazmadir: engelli tarafin incelemesindeki eski yorum degistirilemez (silinebilir).
+            if (await _context.AreBlockedAsync(userId, await ReviewOwnerIdAsync(comment.ReviewId)))
+                throw new UnauthorizedAccessException(AppText.Get("reviewComments.blocked"));
 
             // Duzenleme de bota yazmaktir (riza geri alindiysa 403).
             await EnsureCanWriteAsync(comment.ReviewId, userId, comment.ParentCommentId, dto.Content);
@@ -213,8 +243,12 @@ namespace GGHub.Infrastructure.Services
         {
             await CheckReviewAccess(reviewId, currentUserId);
 
+            // Ust yorumlar SQL'de suzulur (sayfalama ve toplam dogru kalsin), yanitlar agac kurulurken:
+            // engelli tarafin yorumu altindaki yanitlarla birlikte gizlenir.
+            var blockedIds = await _context.GetBlockedIdsAsync(currentUserId);
             var queryable = _context.ReviewComments
                 .Where(c => c.ReviewId == reviewId && c.ParentCommentId == null)
+                .WhereNotBlockedWith(_context, currentUserId, c => c.UserId)
                 .Include(c => c.User)
                 .Include(c => c.Votes)
                 .Include(c => c.Replies)
@@ -255,7 +289,7 @@ namespace GGHub.Infrastructure.Services
                     ? comment.Votes.FirstOrDefault(v => v.UserId == currentUserId.Value)?.Value ?? 0
                     : 0;
 
-                return MapToCommentDto(comment, comment.User, upvotes, downvotes, currentUserVote, currentUserId);
+                return MapToCommentDto(comment, comment.User, upvotes, downvotes, currentUserVote, currentUserId, blockedIds);
             }).ToList();
 
             // Ic ice yanitlarin sahipleri dahil, tum agac icin tek batch.
@@ -276,6 +310,8 @@ namespace GGHub.Infrastructure.Services
             if (comment == null) throw new KeyNotFoundException(AppText.Get("reviewComments.notFound"));
 
             await CheckReviewAccess(comment.ReviewId, userId);
+            if (await IsHiddenByBlockAsync(commentId, userId))
+                throw new KeyNotFoundException(AppText.Get("reviewComments.notFound"));
 
             if (comment.UserId == userId)
                 throw new InvalidOperationException(AppText.Get("reviewComments.cannotVoteOwnComment"));
@@ -312,8 +348,9 @@ namespace GGHub.Infrastructure.Services
 
             var success = await _context.SaveChangesAsync() > 0;
 
-            // Self zaten yukarida engelli (comment.UserId == userId -> throw).
-            if (success && willUpvote)
+            // Self zaten yukarida engelli (comment.UserId == userId -> throw). Yorum sahibi inceleme sahibiyle
+            // engelliyse incelemeyi acamaz, bildirim de gitmez.
+            if (success && willUpvote && !await _context.AreBlockedAsync(comment.UserId, await ReviewOwnerIdAsync(comment.ReviewId)))
             {
                 await _notificationService.CreateNotificationAsync(
                     comment.UserId,
@@ -340,6 +377,8 @@ namespace GGHub.Infrastructure.Services
             }
 
             await CheckReviewAccess(comment.ReviewId, currentUserId);
+            if (await IsHiddenByBlockAsync(commentId, currentUserId))
+                throw new KeyNotFoundException(AppText.Get("reviewComments.notFound"));
 
             var upvotes = comment.Votes.Count(v => v.Value == 1);
             var downvotes = comment.Votes.Count(v => v.Value == -1);
@@ -366,7 +405,8 @@ namespace GGHub.Infrastructure.Services
             }
         }
 
-        private ReviewCommentDto MapToCommentDto(ReviewComment comment, User user, int up, int down, int vote, int? currentUserId)
+        private ReviewCommentDto MapToCommentDto(
+            ReviewComment comment, User user, int up, int down, int vote, int? currentUserId, IReadOnlySet<int>? blockedIds = null)
         {
             var dto = new ReviewCommentDto
             {
@@ -393,6 +433,7 @@ namespace GGHub.Infrastructure.Services
             if (comment.Replies != null && comment.Replies.Any())
             {
                 dto.Replies = comment.Replies
+                    .Where(r => blockedIds == null || !blockedIds.Contains(r.UserId))
                     .OrderByDescending(r => r.CreatedAt)
                     .Select(reply =>
                     {
@@ -401,7 +442,7 @@ namespace GGHub.Infrastructure.Services
                         var replyUserVote = currentUserId.HasValue
                             ? reply.Votes?.FirstOrDefault(v => v.UserId == currentUserId.Value)?.Value ?? 0
                             : 0;
-                        return MapToCommentDto(reply, reply.User, replyUpvotes, replyDownvotes, replyUserVote, currentUserId);
+                        return MapToCommentDto(reply, reply.User, replyUpvotes, replyDownvotes, replyUserVote, currentUserId, blockedIds);
                     })
                     .ToList();
             }

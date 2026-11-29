@@ -79,14 +79,15 @@ namespace GGHub.Infrastructure.Services
             string? content,
             string messageKey,
             string link,
-            IEnumerable<int>? excludeUserIds = null)
+            IEnumerable<int>? excludeUserIds = null,
+            int? contentOwnerId = null)
         {
             try
             {
                 var handles = ExtractHandles(content);
                 if (handles.Count == 0) return;
 
-                await NotifyResolvedAsync(actorUserId, handles, messageKey, link, excludeUserIds);
+                await NotifyResolvedAsync(actorUserId, handles, messageKey, link, excludeUserIds, contentOwnerId);
             }
             catch (Exception ex)
             {
@@ -127,7 +128,8 @@ namespace GGHub.Infrastructure.Services
             IEnumerable<int> recipientUserIds,
             string messageKey,
             string link,
-            IEnumerable<int>? excludeUserIds = null)
+            IEnumerable<int>? excludeUserIds = null,
+            int? contentOwnerId = null)
         {
             try
             {
@@ -147,6 +149,7 @@ namespace GGHub.Infrastructure.Services
                     .Where(u => candidateIds.Contains(u.Id) && !u.IsDeleted && !u.IsBanned)
                     .WhereVisibleTo(_context, actorUserId)
                     .WhereNotBlockedWith(_context, actorUserId)
+                    .WhereNotBlockedWith(_context, contentOwnerId, u => u.Id)
                     .Select(u => u.Id)
                     .ToListAsync();
 
@@ -163,7 +166,8 @@ namespace GGHub.Infrastructure.Services
             IReadOnlyCollection<string> handles,
             string messageKey,
             string link,
-            IEnumerable<int>? excludeUserIds)
+            IEnumerable<int>? excludeUserIds,
+            int? contentOwnerId = null)
         {
             // Handle'lari normalize edilmis anahtara cevir: eski u.Username.ToLower() ile ayni
             // niyet, ama artik hem indeksli (IX_Users_UsernameNormalized) hem de katlama-farkinda.
@@ -182,6 +186,7 @@ namespace GGHub.Infrastructure.Services
                 .Where(u => normalizedHandles.Contains(u.UsernameNormalized!) && !u.IsDeleted && !u.IsBanned)
                 .WhereVisibleTo(_context, actorUserId)
                 .WhereNotBlockedWith(_context, actorUserId)
+                .WhereNotBlockedWith(_context, contentOwnerId, u => u.Id)
                 .Select(u => u.Id)
                 .ToListAsync();
 

@@ -86,6 +86,15 @@ namespace GGHub.Infrastructure.Services
                 var (canViewParent, viewerFollowsParentAuthor, parentAuthorFollowsViewer) =
                     await EvaluateAccessAsync(parent.User, userId);
 
+                // Repost'a yanitta KAYNAK gonderinin yazari da engelli olabilir; o repost okuma yolunda
+                // gizli (PostQueryExtensions.WhereVisibleTo), yanit yazmak da kapali.
+                if (canViewParent && parent.RepostOfPostId.HasValue)
+                {
+                    canViewParent = await _context.Posts.AsNoTracking()
+                        .WhereVisibleTo(_context, userId)
+                        .AnyAsync(p => p.Id == parent.Id);
+                }
+
                 if (!canViewParent)
                     throw new KeyNotFoundException(AppText.Get("post.notFound"));
 
@@ -266,7 +275,8 @@ namespace GGHub.Infrastructure.Services
                 eligible,
                 "post.mentionNotification",
                 $"/posts/{post.Id}",
-                excludeUserIds: notifiedUserId.HasValue ? new[] { notifiedUserId.Value } : null);
+                excludeUserIds: notifiedUserId.HasValue ? new[] { notifiedUserId.Value } : null,
+                contentOwnerId: parent?.UserId);
         }
 
         /// <summary>
@@ -585,13 +595,7 @@ namespace GGHub.Infrastructure.Services
         {
             if (author.Id == viewerId) return (true, false, false);
 
-            var isBlocked = await _context.UserBlocks
-                .AsNoTracking()
-                .AnyAsync(b =>
-                    (b.BlockerId == viewerId && b.BlockedId == author.Id) ||
-                    (b.BlockerId == author.Id && b.BlockedId == viewerId));
-
-            if (isBlocked) return (false, false, false);
+            if (await _context.AreBlockedAsync(viewerId, author.Id)) return (false, false, false);
 
             var viewerFollowsAuthor = await _context.Follows
                 .AsNoTracking()
@@ -739,6 +743,12 @@ namespace GGHub.Infrastructure.Services
                     .ToListAsync()).ToHashSet();
             }
 
+            // Ucuncu kisinin, engelli tarafin gonderisine yazdigi yanit okunabilir ama "X'e yanit"
+            // satirindaki ad engelli tarafin adi olurdu: o ad gizlenir.
+            var blockedIds = all.Any(p => p.ParentPost != null)
+                ? await _context.GetBlockedIdsAsync(currentUserId)
+                : new HashSet<int>();
+
             var isAdmin = false;
             if (currentUserId.HasValue)
             {
@@ -776,7 +786,9 @@ namespace GGHub.Infrastructure.Services
                         followsMe.Contains(p.UserId)),
                     CanDelete = currentUserId.HasValue && (p.UserId == currentUserId.Value || isAdmin),
                     ParentPostId = p.ParentPostId,
-                    ParentAuthorUsername = p.ParentPost?.User?.Username,
+                    ParentAuthorUsername = p.ParentPost == null || blockedIds.Contains(p.ParentPost.UserId)
+                        ? null
+                        : p.ParentPost.User?.Username,
                     Images = p.Images
                         .OrderBy(i => i.Position)
                         .Select(i => new PostImageDto
@@ -903,10 +915,12 @@ namespace GGHub.Infrastructure.Services
             if (listIds.Count > 0)
             {
                 // Liste gorunurlugu: herkese acik, kendi listem, ya da
-                // takipcilere acik olup sahibini takip ediyorum.
+                // takipcilere acik olup sahibini takip ediyorum. Engelli sahibin listesi kisi
+                // etiketi gibi cozulmez.
                 var listQuery = _context.UserLists
                     .AsNoTracking()
                     .Where(l => listIds.Contains(l.Id))
+                    .WhereNotBlockedWith(_context, viewerId, l => l.UserId)
                     .Where(l =>
                         l.Visibility == ListVisibilitySetting.Public ||
                         l.UserId == viewerId ||

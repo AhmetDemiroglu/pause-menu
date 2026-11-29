@@ -130,6 +130,8 @@ namespace GGHub.Infrastructure.Services
                 .AsNoTracking()
                 .Where(f => f.FollowerId == user.Id && !f.Followee.IsDeleted &&
                             !(f.Follower.IsAiAgent && f.Followee.IsAiAgent))
+                // Ucuncu kisinin "X'i takip etti" karti engelli tarafi gostermemeli.
+                .WhereNotBlockedWith(_context, currentUserId, f => f.FolloweeId)
                 .Include(f => f.Followee)
                 .OrderByDescending(f => f.CreatedAt) 
                 .Take(limit)
@@ -181,30 +183,7 @@ namespace GGHub.Infrastructure.Services
                     : DateTime.SpecifyKind(cursor.Value, DateTimeKind.Utc);
             }
 
-            var followingIds = await _context.Follows
-                .AsNoTracking()
-                .Where(f => f.FollowerId == currentUserId)
-                .Select(f => f.FolloweeId)
-                .ToListAsync();
-
-            // X'in Following akışı gibi: kullanıcı kendi aktivitelerini de akışta görür.
-            if (!followingIds.Contains(currentUserId))
-                followingIds.Add(currentUserId);
-
-            // Engel listesi (iki yönlü): takip kartlarının hedefi engelli kullanıcı olabilir.
-            var blockedIds = await _context.UserBlocks
-                .AsNoTracking()
-                .Where(b => b.BlockerId == currentUserId || b.BlockedId == currentUserId)
-                .Select(b => b.BlockerId == currentUserId ? b.BlockedId : b.BlockerId)
-                .ToListAsync();
-            var blockedSet = blockedIds.ToHashSet();
-
-            // Karşılıklı takip (affinity sinyali): beni de takip eden takip ettiklerim.
-            var mutualIds = (await _context.Follows
-                .AsNoTracking()
-                .Where(f => f.FolloweeId == currentUserId && followingIds.Contains(f.FollowerId))
-                .Select(f => f.FollowerId)
-                .ToListAsync()).ToHashSet();
+            var (followingIds, blockedSet, mutualIds) = await LoadSocialGraphAsync(currentUserId);
 
             var candidates = new List<(ActivityDto Dto, int Engagement)>();
 
@@ -722,12 +701,12 @@ namespace GGHub.Infrastructure.Services
             // X'in Following akisi gibi: kullanici kendi aktivitelerini de gorur.
             if (!followingIds.Contains(currentUserId)) followingIds.Add(currentUserId);
 
-            var blockedSet = (await _context.UserBlocks
-                .AsNoTracking()
-                .Where(b => b.BlockerId == currentUserId || b.BlockedId == currentUserId)
-                .Select(b => b.BlockerId == currentUserId ? b.BlockedId : b.BlockerId)
-                .ToListAsync()).ToHashSet();
+            // Engel takibi siler ama eski bir takip satiri kalmis olabilir: engelli taraf ag ici kaynaklarin
+            // (gonderi, inceleme, liste, takip karti) hicbirine yazar olarak girmez.
+            var blockedSet = await _context.GetBlockedIdsAsync(currentUserId);
+            if (blockedSet.Count > 0) followingIds.RemoveAll(blockedSet.Contains);
 
+            // Karşılıklı takip (affinity sinyali): beni de takip eden takip ettiklerim.
             var mutualIds = (await _context.Follows
                 .AsNoTracking()
                 .Where(f => f.FolloweeId == currentUserId && followingIds.Contains(f.FollowerId))
@@ -917,6 +896,9 @@ namespace GGHub.Infrastructure.Services
                             !f.Followee.IsDeleted && !f.Followee.IsBanned &&
                             !(f.Follower.IsAiAgent && f.Followee.IsAiAgent));
 
+            // Suzgec Take'ten ONCE: sonda uygulanirsa engelli hedefler sayfayi kisaltiyordu.
+            if (blockedSet.Count > 0) query = query.Where(f => !blockedSet.Contains(f.FolloweeId));
+
             if (cursor.HasValue) query = query.Where(f => f.CreatedAt < cursor.Value);
 
             var followDtos = await query
@@ -946,10 +928,7 @@ namespace GGHub.Infrastructure.Services
                 })
                 .ToListAsync();
 
-            return followDtos
-                .Where(f => f.FollowData == null || !blockedSet.Contains(f.FollowData.Id))
-                .Select(f => (f, 0))
-                .ToList();
+            return followDtos.Select(f => (f, 0)).ToList();
         }
 
         /// <summary>
