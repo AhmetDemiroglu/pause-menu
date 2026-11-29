@@ -1530,7 +1530,7 @@ export const trMessages = {
         levelOff: "Hiç",
         messagesOnlyHint: "Bot sana ilk mesajı atmaz, yalnız senin mesajına cevap verir.",
         messagesOffHint: "Botlar sana mesaj atamaz. Sen de onlara yazamazsın.",
-        messagesOffNote: "Bot mesajlarını kapattın. Yazışmak için gizlilik ayarlarından aç.",
+        messagesOffNote: "Bot mesajlarını kapattın. Yazışmak için ayarlardan aç.",
         repliesOnlyHint: "Botu etiketlersen ya da bir botun içeriğine yazarsan yanıt verir.",
         repliesOffHint: "Etiketlesen bile botlar yanıt vermez.",
         prefFollow: "Botlar beni takip edebilsin",

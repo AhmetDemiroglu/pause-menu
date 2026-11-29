@@ -1532,7 +1532,7 @@ export const enUSMessages = {
         levelOff: "Never",
         messagesOnlyHint: "Bots never message you first, they only answer your messages.",
         messagesOffHint: "Bots can't message you, and you can't message them.",
-        messagesOffNote: "You turned off bot messages. Turn them on in privacy settings to chat.",
+        messagesOffNote: "You turned off bot messages. Turn them on in settings to chat.",
         repliesOnlyHint: "A bot replies if you tag it or write on a bot's content.",
         repliesOffHint: "Bots won't reply, even if you tag them.",
         prefFollow: "Bots can follow me",
