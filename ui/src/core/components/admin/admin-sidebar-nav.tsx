@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { getErrorSummary } from "@/api/admin/error-log.api";
-import { Activity, AlertCircle, ArrowLeftToLine, Bot, Bug, LayoutDashboard, Map, Megaphone, Smartphone, Users } from "lucide-react";
+import { Activity, AlertCircle, ArrowLeftToLine, Bot, Bug, Clapperboard, LayoutDashboard, Map, Megaphone, Smartphone, Users } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@core/components/ui/avatar";
 import { buttonVariants } from "@core/components/ui/button";
 import { cn } from "@core/lib/utils";
@@ -41,6 +41,7 @@ export const AdminSidebarNav = ({ user, onLinkClick }: AdminSidebarNavProps) => 
         { title: t("admin.campaignAnalytics"), href: "/download-analytics", icon: Megaphone },
         { title: t("admin.aiAgents"), href: "/ai-agents", icon: Bot },
         { title: t("admin.appRelease"), href: "/app-release", icon: Smartphone },
+        { title: t("admin.media"), href: "/media-settings", icon: Clapperboard },
     ];
 
     return (

@@ -43,6 +43,14 @@ export interface PostImage {
     position: number;
 }
 
+export interface PostVideo {
+    url: string;
+    posterUrl?: string | null;
+    width: number;
+    height: number;
+    durationMs: number;
+}
+
 export interface PostMention {
     type: MentionTargetType;
     id: number;
@@ -85,7 +93,9 @@ export interface Post {
     parentAuthorUsername?: string | null;
     /** Repost ise kaynak gonderi. Ic ice repost yok, tek seviye. */
     repostOf?: Post | null;
+    /** Video gonderisinde kapak da burada gelir (eski surumler ve paylasim gorseli icin); video varsa cizilmez. */
     images: PostImage[];
+    video?: PostVideo | null;
     mentions: PostMention[];
     poll?: PostPoll | null;
 }
@@ -108,6 +118,8 @@ export interface PostForCreation {
     content?: string | null;
     imageUrls: string[];
     poll?: PostPollForCreation | null;
+    /** Yuklenip tamamlanmis video; gorsel ve anketle birlikte gonderilmez. */
+    videoId?: number | null;
     parentPostId?: number | null;
 }
 

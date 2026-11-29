@@ -17,6 +17,8 @@ export type PageMetadataInput = {
     localized?: boolean;
     type?: "website" | "article" | "profile";
     publishedTime?: string;
+    /** Gonderi videosu (og:video). */
+    video?: { url: string; width: number; height: number } | null;
     modifiedTime?: string;
 };
 
@@ -69,6 +71,9 @@ export function buildPageMetadata(input: PageMetadataInput): Metadata {
             title,
             description,
             images: [image],
+            ...(input.video
+                ? { videos: [{ url: input.video.url, secureUrl: input.video.url, type: "video/mp4", width: input.video.width, height: input.video.height }] }
+                : {}),
             ...(type === "article" ? { publishedTime: input.publishedTime, modifiedTime: input.modifiedTime } : {}),
         },
         twitter: {

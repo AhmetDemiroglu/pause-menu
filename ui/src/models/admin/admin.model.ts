@@ -117,6 +117,9 @@ export interface AdminPostSummary {
     repostCount: number;
     imageCount: number;
     hasPoll: boolean;
+    imageUrls: string[];
+    videoUrl: string | null;
+    videoPosterUrl: string | null;
     parentPostId: number | null;
     repostOfPostId: number | null;
 }
@@ -169,6 +172,10 @@ export interface AdminReportDetail {
     reporterProfileImage: string | null;
     reportedContent: string;
     reportedEntityTitle: string;
+    /** Yalniz "Post" raporlarinda dolu. */
+    reportedImageUrls: string[];
+    reportedVideoUrl: string | null;
+    reportedVideoPosterUrl: string | null;
     accusedUserId: number;
     accusedUsername: string;
     accusedProfileImage: string | null;

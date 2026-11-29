@@ -24,6 +24,7 @@ import {
 import dynamic from "next/dynamic";
 import { PostText } from "@/core/components/base/post-text";
 import { PostImageGrid } from "@/core/components/other/posts/post-image-grid";
+import { PostVideoPlayer } from "@/core/components/other/posts/post-video";
 import { PostPoll } from "@/core/components/other/posts/post-poll";
 import { useAuth } from "@/core/hooks/use-auth";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
@@ -235,18 +236,23 @@ export function PostCard({ post, variant = "feed", onDeleted, className }: PostC
                         ) : null}
                     </div>
 
+                    {/* Video gonderisinde metin videonun ALTINDA durur; gorsel ve anket gonderilerinde uste yazilir. */}
+                    {subject.video ? <PostVideoPlayer video={subject.video} /> : null}
+
                     {subject.content ? (
                         <PostText
                             text={subject.content}
                             mentions={subject.mentions}
                             className={cn(
-                                "mt-1 block whitespace-pre-wrap break-words",
+                                "block whitespace-pre-wrap break-words",
+                                subject.video ? "mt-2.5" : "mt-1",
                                 variant === "detail" ? "text-base" : "text-sm",
                             )}
                         />
                     ) : null}
 
-                    <PostImageGrid images={subject.images} />
+                    {/* Video gonderisinde images yalniz kapagi tasir (eski surumler icin), cizilmez. */}
+                    {subject.video ? null : <PostImageGrid images={subject.images} />}
 
                     {subject.poll ? (
                         <PostPoll postId={subject.id} poll={subject.poll} canVote={isAuthenticated} />

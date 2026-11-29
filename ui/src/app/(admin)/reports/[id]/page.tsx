@@ -200,6 +200,26 @@ export default function ReportDetailPage() {
                                         <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
                                             {report.reportedContent || <span className="text-muted-foreground italic">{t("admin.reportDetail.noContent")}</span>}
                                         </p>
+                                        {/* Karar, gonderinin dosyasi gorulmeden verilemez. */}
+                                        {report.reportedVideoUrl ? (
+                                            <video
+                                                src={report.reportedVideoUrl}
+                                                poster={report.reportedVideoPosterUrl ?? undefined}
+                                                controls
+                                                preload="none"
+                                                playsInline
+                                                className="mt-3 max-h-96 w-full rounded-lg bg-black"
+                                            />
+                                        ) : null}
+                                        {report.reportedImageUrls?.length ? (
+                                            <div className="mt-3 grid grid-cols-2 gap-2">
+                                                {report.reportedImageUrls.map((url) => (
+                                                    <a key={url} href={url} target="_blank" rel="noreferrer">
+                                                        <img src={url} alt="" loading="lazy" className="aspect-video w-full rounded-lg border object-cover" />
+                                                    </a>
+                                                ))}
+                                            </div>
+                                        ) : null}
                                     </div>
                                 </div>
                             </div>

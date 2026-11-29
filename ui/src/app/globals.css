@@ -576,6 +576,25 @@ html[data-sidebar="open"] [data-collapsed="true"] {
     }
 }
 
+/* Post video: the play/pause glyph that answers a tap and fades away. */
+.post-video-pulse {
+    animation: post-video-pulse 450ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes post-video-pulse {
+    0% {
+        opacity: 0;
+        transform: scale(0.7);
+    }
+    30% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.25);
+    }
+}
+
 /* Topbar: an elastic band that tears off the walls, followed by a quiet glass capsule.
    Surface clips live on the layers themselves to preserve backdrop sampling.
    Glass follows the approved lens recipe: clear tint, thin blur, refraction only at the rim. */

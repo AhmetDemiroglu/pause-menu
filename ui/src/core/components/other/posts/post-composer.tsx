@@ -4,13 +4,14 @@ import * as React from "react";
 import { trackAction } from "@/core/lib/site-analytics";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BarChart3, Image as ImageIcon, Loader2, X } from "lucide-react";
+import { BarChart3, Clapperboard, Image as ImageIcon, Loader2, X } from "lucide-react";
 
 import { createPost, searchMentionTargets, uploadPostImage } from "@/api/post/post.api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar";
 import { Button } from "@/core/components/ui/button";
 import { Textarea } from "@/core/components/ui/textarea";
 import { PollEditor, type PollDraft } from "@/core/components/other/posts/poll-editor";
+import { useVideoAttachment, VideoAttachmentCard } from "@/core/components/other/posts/video-attachment";
 import { useAuth } from "@/core/hooks/use-auth";
 import { useDebounce } from "@/core/hooks/use-debounce";
 import { useI18n } from "@/core/contexts/locale-context";
@@ -102,6 +103,7 @@ export function PostComposer({
     const [images, setImages] = React.useState<UploadedImage[]>([]);
     const [uploading, setUploading] = React.useState(false);
     const [poll, setPoll] = React.useState<PollDraft | null>(null);
+    const video = useVideoAttachment();
     const [mentionQuery, setMentionQuery] = React.useState<string | null>(null);
     const [highlightedIndex, setHighlightedIndex] = React.useState(0);
 
@@ -127,9 +129,12 @@ export function PostComposer({
     const isOverLimit = length > POST_MAX_LENGTH;
     const hasPoll = poll !== null && poll.options.filter((o) => o.trim()).length >= POLL_MIN_OPTIONS;
     const canSubmit =
-        isAuthenticated && !isOverLimit && (value.trim().length > 0 || images.length > 0 || hasPoll);
+        isAuthenticated &&
+        !isOverLimit &&
+        !video.busy &&
+        (value.trim().length > 0 || images.length > 0 || hasPoll || video.videoId !== null);
 
-    const isDirty = value.trim().length > 0 || images.length > 0 || poll !== null;
+    const isDirty = value.trim().length > 0 || images.length > 0 || poll !== null || video.draft !== null;
     React.useEffect(() => {
         onDirtyChange?.(isDirty);
     }, [isDirty, onDirtyChange]);
@@ -190,6 +195,7 @@ export function PostComposer({
             createPost({
                 content: value.trim().length > 0 ? toTokenizedContent(value, picked) : null,
                 imageUrls: images.map((i) => i.url),
+                videoId: video.videoId,
                 poll: hasPoll
                     ? {
                           options: poll!.options.map((o) => o.trim()).filter(Boolean),
@@ -204,6 +210,7 @@ export function PostComposer({
             setPicked([]);
             setImages([]);
             setPoll(null);
+            video.consume();
             toast.success(parentPostId ? t("posts.replySent") : t("posts.created"));
             // Acik listeler (akis, profil) gonderiyi sunucuyu beklemeden gorur; profildeki sayi tazelenir.
             if (!parentPostId) {
@@ -401,13 +408,15 @@ export function PostComposer({
                         </div>
                     ) : null}
 
+                    <VideoAttachmentCard attachment={video} />
+
                     {poll ? <PollEditor draft={poll} onChange={setPoll} onRemove={() => setPoll(null)} /> : null}
 
                     <div className="mt-2 flex items-center gap-1">
                         <label
                             className={cn(
                                 "cursor-pointer rounded-full p-2 text-primary transition-colors hover:bg-primary/10",
-                                (images.length >= POST_MAX_IMAGES || poll !== null || uploading) &&
+                                (images.length >= POST_MAX_IMAGES || poll !== null || video.draft !== null || uploading) &&
                                     "pointer-events-none opacity-40",
                             )}
                             aria-label={t("posts.addImage")}
@@ -429,10 +438,34 @@ export function PostComposer({
                             />
                         </label>
 
+                        {video.enabled ? (
+                            <label
+                                className={cn(
+                                    "cursor-pointer rounded-full p-2 text-primary transition-colors hover:bg-primary/10",
+                                    (images.length > 0 || poll !== null || video.draft !== null || uploading) &&
+                                        "pointer-events-none opacity-40",
+                                )}
+                                aria-label={t("posts.video.add")}
+                                title={t("posts.video.add")}
+                            >
+                                <Clapperboard className="h-4 w-4" />
+                                <input
+                                    type="file"
+                                    accept="video/mp4,video/quicktime,video/webm,video/*"
+                                    className="hidden"
+                                    onChange={(event) => {
+                                        const file = event.target.files?.[0];
+                                        event.target.value = "";
+                                        if (file) void video.pick(file);
+                                    }}
+                                />
+                            </label>
+                        ) : null}
+
                         <button
                             type="button"
                             onClick={() => setPoll({ options: ["", ""], durationDays: 1 })}
-                            disabled={poll !== null || images.length > 0}
+                            disabled={poll !== null || images.length > 0 || video.draft !== null}
                             className="cursor-pointer rounded-full p-2 text-primary transition-colors hover:bg-primary/10 disabled:pointer-events-none disabled:opacity-40"
                             aria-label={t("posts.addPoll")}
                         >

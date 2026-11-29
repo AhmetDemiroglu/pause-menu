@@ -280,6 +280,19 @@ export const socialPostJsonLd = (post: Post, locale: AppLocale): JsonLdObject =>
         datePublished: post.createdAt,
         author: person(post.author, locale),
         ...(post.images?.length ? { image: post.images.map((image) => absoluteUrl(image.url)) } : {}),
+        ...(post.video
+            ? {
+                  video: {
+                      "@type": "VideoObject",
+                      name: truncate(text, 110) || post.author.username,
+                      description: text || post.author.username,
+                      contentUrl: post.video.url,
+                      ...(post.video.posterUrl ? { thumbnailUrl: post.video.posterUrl } : {}),
+                      uploadDate: post.createdAt,
+                      duration: `PT${Math.max(1, Math.round(post.video.durationMs / 1000))}S`,
+                  },
+              }
+            : {}),
         interactionStatistic: [
             { "@type": "InteractionCounter", interactionType: "https://schema.org/LikeAction", userInteractionCount: post.likeCount },
             { "@type": "InteractionCounter", interactionType: "https://schema.org/CommentAction", userInteractionCount: post.replyCount },

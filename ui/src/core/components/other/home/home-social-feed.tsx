@@ -533,7 +533,7 @@ export default function HomeSocialFeed({ isAuthenticated }: HomeSocialFeedProps)
                     Yüzey üst çubukla aynı cam; arkasında opak şerit yok, akış iki
                     kapsülün altından görünerek kayar.
                 */}
-                <div className="sticky top-0 z-20 md:top-2">
+                <div data-video-inset className="sticky top-0 z-20 md:top-2">
                     <GlassCapsule tone="dense">
                         <div className="flex items-center gap-1 p-1">
                             <TabsList className="grid h-9 min-w-0 flex-1 grid-cols-3 rounded-full bg-transparent p-0">

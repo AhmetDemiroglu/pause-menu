@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import Link from "next/link";
 import { format } from "date-fns";
 import { enUS, tr } from "date-fns/locale";
-import { BarChart3, ExternalLink, Heart, Image as ImageIcon, MessageCircle, Repeat2 } from "lucide-react";
+import { BarChart3, Clapperboard, ExternalLink, Heart, Image as ImageIcon, MessageCircle, Repeat2 } from "lucide-react";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 
 interface UserPostsTabProps {
@@ -92,6 +92,14 @@ export const UserPostsTab = ({ userId }: UserPostsTabProps) => {
                                             <ImageIcon className="h-3 w-3" />
                                             {post.imageCount}
                                         </Badge>
+                                    )}
+                                    {post.videoUrl && (
+                                        <a href={post.videoUrl} target="_blank" rel="noreferrer">
+                                            <Badge variant="outline" className="gap-1 hover:bg-accent">
+                                                <Clapperboard className="h-3 w-3" />
+                                                {t("admin.userPostsType.video")}
+                                            </Badge>
+                                        </a>
                                     )}
                                     {post.hasPoll && (
                                         <Badge variant="outline" className="gap-1">

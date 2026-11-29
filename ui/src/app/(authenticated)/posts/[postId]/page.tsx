@@ -49,6 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         title: text ? seoCopy(locale, "postTitle", { author, excerpt: truncate(text, 70) }) : author,
         description: text ? truncate(text, 160) : seoCopy(locale, "postDescription", { author }),
         image: image ? { url: image, alt: author } : null,
+        video: post.video ?? post.repostOf?.video ?? null,
         type: "article",
         publishedTime: post.createdAt,
     });
