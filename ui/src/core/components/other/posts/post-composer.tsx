@@ -4,7 +4,7 @@ import * as React from "react";
 import { trackAction } from "@/core/lib/site-analytics";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BarChart3, Clapperboard, Image as ImageIcon, Loader2, X } from "lucide-react";
+import { BarChart3, Clapperboard, Image as ImageIcon, Loader2, Search, X } from "lucide-react";
 
 import { createPost, searchMentionTargets, uploadPostImage } from "@/api/post/post.api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar";
@@ -100,6 +100,8 @@ export function PostComposer({
 
     const [value, setValue] = React.useState("");
     const [picked, setPicked] = React.useState<PickedMention[]>([]);
+    const pickedRef = React.useRef(picked);
+    pickedRef.current = picked;
     const [images, setImages] = React.useState<UploadedImage[]>([]);
     const [uploading, setUploading] = React.useState(false);
     const [poll, setPoll] = React.useState<PollDraft | null>(null);
@@ -119,6 +121,11 @@ export function PostComposer({
 
     const suggestions = isQueryable ? (candidates ?? []) : [];
     const isOpen = mentionQuery !== null && mentionQuery.trim().length >= 1;
+    // "@" yazildi, henuz harf yok: ne aranabilecegini soyleyen satir. Bosluk ("@ ") ipucunu kapatir.
+    const isHinting = mentionQuery === "";
+    // Gecikme suresince de acik kalir: ipucu ile ilk sonuc arasinda kutu kaybolup geri gelmesin.
+    const isSearching = isFetching || (isOpen && mentionQuery !== debouncedQuery);
+    const isPopupOpen = isHinting || (isOpen && (isSearching || suggestions.length > 0));
 
     /**
      * Gorunen uzunluk. Token'lar henuz metinde olmadigi icin bu dogrudan
@@ -155,7 +162,16 @@ export function PostComposer({
                 return;
             }
 
-            anchorRef.current = { start: match.index + match[1].length, end: caret };
+            const start = match.index + match[1].length;
+            // Secilmis etiketin arkasi arama degildir: desen bosluga izin verdigi icin "@Elden Ring " yeniden
+            // sorgu sayiliyor ve kutu secimden hemen sonra tekrar aciliyordu.
+            const tail = element.value.slice(start, caret);
+            if (pickedRef.current.some((mention) => tail.startsWith(mention.text))) {
+                closeSuggestions();
+                return;
+            }
+
+            anchorRef.current = { start, end: caret };
             setMentionQuery(match[2]);
             setHighlightedIndex(0);
         },
@@ -256,7 +272,7 @@ export function PostComposer({
 
     return (
         <div
-            data-composer-mention-open={isOpen && suggestions.length > 0}
+            data-composer-mention-open={isPopupOpen}
             className={cn("rounded-xl border border-border/50 bg-card/50 p-4", className)}
         >
             <div className="flex items-start gap-3">
@@ -318,6 +334,11 @@ export function PostComposer({
                             }}
                             onBlur={closeSuggestions}
                             onKeyDown={(event) => {
+                                if (event.key === "Escape" && isPopupOpen) {
+                                    event.preventDefault();
+                                    closeSuggestions();
+                                    return;
+                                }
                                 if (!isOpen || suggestions.length === 0) return;
 
                                 if (event.key === "ArrowDown") {
@@ -329,16 +350,18 @@ export function PostComposer({
                                 } else if (event.key === "Enter" || event.key === "Tab") {
                                     event.preventDefault();
                                     insertMention(suggestions[highlightedIndex]);
-                                } else if (event.key === "Escape") {
-                                    event.preventDefault();
-                                    closeSuggestions();
                                 }
                             }}
                         />
 
-                        {isOpen && (isFetching || suggestions.length > 0) ? (
+                        {isPopupOpen ? (
                             <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-56 overflow-y-auto rounded-md border bg-popover shadow-lg">
-                                {suggestions.length === 0 && isFetching ? (
+                                {isHinting ? (
+                                    <p className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
+                                        <Search className="h-4 w-4 shrink-0" />
+                                        {t("posts.mention.hint")}
+                                    </p>
+                                ) : suggestions.length === 0 ? (
                                     <div className="flex items-center justify-center p-3">
                                         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                                     </div>

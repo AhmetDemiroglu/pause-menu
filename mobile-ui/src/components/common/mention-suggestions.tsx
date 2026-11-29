@@ -5,15 +5,18 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  View,
   type NativeSyntheticEvent,
   type StyleProp,
   type TextInputSelectionChangeEventData,
   type ViewStyle,
 } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
+import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/src/components/common/Avatar';
 import { useTheme } from '@/src/hooks/use-theme';
 import { useAuth } from '@/src/hooks/use-auth';
+import { useLocale } from '@/src/hooks/use-locale';
 import { searchMentionableUsers } from '@/src/api/search';
 import { displayName } from '@/src/utils/display-name';
 import type { SocialProfile } from '@/src/models/social';
@@ -30,6 +33,7 @@ function findActiveMentionQuery(
   text: string,
   caret: number,
 ): { query: string; start: number } | null {
+  // Sorgu BOS olabilir ("@" yazildi, harf yok): o durumda yalniz ipucu cizilir.
   const upToCaret = text.slice(0, caret);
   const at = upToCaret.lastIndexOf('@');
   if (at === -1) return null;
@@ -40,8 +44,8 @@ function findActiveMentionQuery(
 
   const query = upToCaret.slice(at + 1);
   // Handle alfabesi disinda bir sey (bosluk dahil) varsa bahis yazimi bitmistir.
-  if (query.length === 0 || query.length > 30) return null;
-  if (!/^[\p{L}\p{N}_.]+$/u.test(query)) return null;
+  if (query.length > 30) return null;
+  if (!/^[\p{L}\p{N}_.]*$/u.test(query)) return null;
 
   return { query, start: at };
 }
@@ -49,6 +53,8 @@ function findActiveMentionQuery(
 export interface MentionSuggestionsController {
   /** Aktif "@sorgu" icin oneriler; sorgu yoksa bos dizi. */
   suggestions: SocialProfile[];
+  /** "@" yazildi, henuz harf yok: serit ipucu gosterir. */
+  isHinting: boolean;
   /** Secilen handle'i metne yazar ve imleci sonrasina tasir. */
   selectSuggestion: (username: string) => void;
   /** TextInput'un onSelectionChange'ine baglanir. */
@@ -134,11 +140,17 @@ export function useMentionSuggestions({
     [],
   );
 
-  return { suggestions, selectSuggestion, handleSelectionChange };
+  return {
+    suggestions,
+    isHinting: isAuthenticated && active?.query === '',
+    selectSuggestion,
+    handleSelectionChange,
+  };
 }
 
 export interface MentionSuggestionStripProps {
   suggestions: SocialProfile[];
+  isHinting?: boolean;
   onSelect: (username: string) => void;
   style?: StyleProp<ViewStyle>;
 }
@@ -151,10 +163,23 @@ export interface MentionSuggestionStripProps {
  */
 export function MentionSuggestionStrip({
   suggestions,
+  isHinting = false,
   onSelect,
   style,
 }: MentionSuggestionStripProps) {
   const { colors } = useTheme();
+  const { messages } = useLocale();
+
+  if (isHinting) {
+    return (
+      <View style={[styles.strip, styles.hint, { borderBottomColor: colors.border }, style]}>
+        <Ionicons name="search" size={15} color={colors.textSecondary} />
+        <Text style={[styles.hintText, { color: colors.textSecondary }]} numberOfLines={1}>
+          {messages.posts.mention.hintPeople}
+        </Text>
+      </View>
+    );
+  }
 
   if (suggestions.length === 0) return null;
 
@@ -193,6 +218,18 @@ const styles = StyleSheet.create({
     maxHeight: 44,
     borderBottomWidth: StyleSheet.hairlineWidth,
     marginBottom: Spacing.xs,
+  },
+  hint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    // Kisi cipiyle ayni yukseklik: ilk harfte serit ziplamasin.
+    minHeight: 34,
+    paddingBottom: Spacing.xs,
+  },
+  hintText: {
+    flexShrink: 1,
+    fontSize: FontSize.sm,
   },
   stripContent: {
     gap: Spacing.xs,

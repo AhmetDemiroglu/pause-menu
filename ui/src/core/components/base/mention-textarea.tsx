@@ -3,12 +3,13 @@
 import * as React from "react";
 import { AiBadge } from "@/core/components/base/ai-badge";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 
 import { searchMentions } from "@/api/search/search.api";
 import { MENTION_PATTERN_SOURCE } from "@/core/components/base/mention-text";
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar";
 import { Textarea } from "@/core/components/ui/textarea";
+import { useI18n } from "@/core/contexts/locale-context";
 import { useDebounce } from "@/core/hooks/use-debounce";
 import { displayName } from "@/core/lib/display-name";
 import { getImageUrl } from "@/core/lib/get-image-url";
@@ -72,6 +73,7 @@ export const MentionTextarea = React.forwardRef<HTMLTextAreaElement, MentionText
     { value, onChange, onKeyDown, onBlur, onSelect, className, popoverClassName, wrapperClassName, ...props },
     forwardedRef
 ) {
+    const t = useI18n();
     const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
     const backdropRef = React.useRef<HTMLDivElement | null>(null);
     /** Yazilmakta olan "@handle" parcasinin metindeki araligi. */
@@ -94,16 +96,21 @@ export const MentionTextarea = React.forwardRef<HTMLTextAreaElement, MentionText
 
     const suggestions = isQueryable ? (candidates ?? []) : [];
     const isOpen = mentionQuery !== null && mentionQuery.length >= 1;
+    // "@" yazildi, henuz harf yok: ne aranabilecegini soyleyen satir.
+    const isHinting = mentionQuery === "";
+    // Gecikme suresince de acik kalir: ipucu ile ilk sonuc arasinda kutu kaybolup geri gelmesin.
+    const isSearching = isFetching || (isOpen && mentionQuery !== debouncedQuery);
+    const isPopupOpen = isHinting || (isOpen && (isSearching || suggestions.length > 0));
 
     // Altta yer yoksa liste yukari acilir: pencere (dialog) icinde ya da sayfa sonunda kesilmesin.
     const [flipUp, setFlipUp] = React.useState(false);
     React.useEffect(() => {
-        if (!isOpen) return;
+        if (!isPopupOpen) return;
         const rect = textareaRef.current?.getBoundingClientRect();
         if (!rect) return;
         const needed = 240;
         setFlipUp(window.innerHeight - rect.bottom < needed && rect.top > needed);
-    }, [isOpen]);
+    }, [isPopupOpen]);
 
     const setRefs = React.useCallback(
         (node: HTMLTextAreaElement | null) => {
@@ -201,6 +208,11 @@ export const MentionTextarea = React.forwardRef<HTMLTextAreaElement, MentionText
     };
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (event.key === "Escape" && isPopupOpen) {
+            event.preventDefault();
+            closeSuggestions();
+            return;
+        }
         if (isOpen && suggestions.length > 0) {
             if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -215,11 +227,6 @@ export const MentionTextarea = React.forwardRef<HTMLTextAreaElement, MentionText
             if (event.key === "Enter" || event.key === "Tab") {
                 event.preventDefault();
                 insertMention(suggestions[highlightedIndex].username);
-                return;
-            }
-            if (event.key === "Escape") {
-                event.preventDefault();
-                closeSuggestions();
                 return;
             }
         }
@@ -276,7 +283,7 @@ export const MentionTextarea = React.forwardRef<HTMLTextAreaElement, MentionText
                 }}
             />
 
-            {isOpen && (isFetching || suggestions.length > 0) ? (
+            {isPopupOpen ? (
                 <div
                     className={cn(
                         "absolute left-0 right-0 z-50 max-h-56 overflow-y-auto rounded-md border bg-popover shadow-lg",
@@ -284,7 +291,12 @@ export const MentionTextarea = React.forwardRef<HTMLTextAreaElement, MentionText
                         popoverClassName
                     )}
                 >
-                    {suggestions.length === 0 && isFetching ? (
+                    {isHinting ? (
+                        <p className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
+                            <Search className="h-4 w-4 shrink-0" />
+                            {t("posts.mention.hintPeople")}
+                        </p>
+                    ) : suggestions.length === 0 ? (
                         <div className="flex items-center justify-center p-3">
                             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                         </div>

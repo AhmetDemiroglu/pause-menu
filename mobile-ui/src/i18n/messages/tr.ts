@@ -1489,6 +1489,8 @@ export const trMessages = {
             dailyLimit: "Günde en fazla {count} video paylaşabilirsin. Yarın tekrar dene.",
         },
         mention: {
+            hint: "Aradığın kişiyi, oyunu ya da listeyi bul",
+            hintPeople: "Aradığın kişiyi bul",
             person: "Kişi",
             game: "Oyun",
             list: "Liste",

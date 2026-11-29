@@ -1491,6 +1491,8 @@ export const enUSMessages = {
             dailyLimit: "You can share up to {count} videos a day. Try again tomorrow.",
         },
         mention: {
+            hint: "Find a person, game or list",
+            hintPeople: "Find a person",
             person: "Person",
             game: "Game",
             list: "List",

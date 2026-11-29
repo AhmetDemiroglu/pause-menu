@@ -55,6 +55,17 @@ const ACTIVE_MENTION_PATTERN = /(^|[^\p{L}\p{N}_.])@([^\n@]{0,30})$/u;
 
 const POST_IMAGE_MAX_EDGE = 1280;
 
+/**
+ * Degisiklikten sonraki imlec yeri. Metin olayi ile secim olayinin sirasi platforma gore degisiyor; eski
+ * secimle hesaplaninca "@" ancak bir sonraki harfte yakalaniyordu.
+ */
+function caretAfterEdit(previous: string, next: string): number {
+  const limit = Math.min(previous.length, next.length);
+  let suffix = 0;
+  while (suffix < limit && previous[previous.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix++;
+  return next.length - suffix;
+}
+
 interface UploadedImage {
   url: string;
   width: number;
@@ -88,10 +99,13 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
 
   const inputRef = useRef<TextInput | null>(null);
   const anchorRef = useRef<{ start: number; end: number } | null>(null);
-  const selectionRef = useRef(0);
+  /** Ekrandaki metnin son hali: secim olayi geldiginde state henuz yenilenmemis olabilir. */
+  const textRef = useRef('');
 
   const [value, setValue] = useState('');
   const [picked, setPicked] = useState<PickedMention[]>([]);
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [uploading, setUploading] = useState(false);
   const [poll, setPoll] = useState<PollDraft | null>(null);
@@ -110,6 +124,11 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
 
   const suggestions = isQueryable ? (candidates ?? []) : [];
   const isOpen = mentionQuery !== null && mentionQuery.trim().length >= 1;
+  // "@" yazildi, henuz harf yok: ne aranabilecegini soyleyen satir. Bosluk ("@ ") ipucunu kapatir.
+  const isHinting = mentionQuery === '';
+  // Gecikme suresince de acik kalir: ipucu ile ilk sonuc arasinda kutu kaybolup geri gelmesin.
+  const isSearching = isFetching || (isOpen && mentionQuery !== debouncedQuery);
+  const isPopupOpen = isHinting || (isOpen && (isSearching || suggestions.length > 0));
 
   const length = value.length;
   const isOverLimit = length > POST_MAX_LENGTH;
@@ -144,7 +163,16 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
         closeSuggestions();
         return;
       }
-      anchorRef.current = { start: match.index + match[1].length, end: caret };
+      const start = match.index + match[1].length;
+      // Secilmis etiketin arkasi arama degildir: desen bosluga izin verdigi icin "@Elden Ring " yeniden
+      // sorgu sayiliyor ve kutu secimden hemen sonra tekrar aciliyordu.
+      const tail = text.slice(start, caret);
+      if (pickedRef.current.some((mention) => tail.startsWith(mention.text))) {
+        closeSuggestions();
+        return;
+      }
+
+      anchorRef.current = { start, end: caret };
       setMentionQuery(match[2]);
     },
     [closeSuggestions],
@@ -159,6 +187,7 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
 
     haptics.selection();
     setPicked((prev) => [...prev, { text: insertion, type: suggestion.type, id: suggestion.id }]);
+    textRef.current = next;
     setValue(next);
     closeSuggestions();
   };
@@ -179,6 +208,7 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
       }),
     onSuccess: (post) => {
       haptics.success();
+      textRef.current = '';
       setValue('');
       setPicked([]);
       setImages([]);
@@ -283,20 +313,30 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
             placeholderTextColor={colors.placeholder}
             style={[styles.input, { color: colors.text }]}
             onChangeText={(text) => {
+              const caret = caretAfterEdit(textRef.current, text);
+              textRef.current = text;
               setValue(text);
-              syncMentionState(text, selectionRef.current || text.length);
+              syncMentionState(text, caret);
             }}
             onSelectionChange={(event) => {
-              selectionRef.current = event.nativeEvent.selection.start;
-              syncMentionState(value, event.nativeEvent.selection.start);
+              const { start, end } = event.nativeEvent.selection;
+              // Secim olayi metinden once gelebilir: eldeki metnin disinda kalan imlec yok sayilir.
+              if (start === end && start <= textRef.current.length) syncMentionState(textRef.current, start);
             }}
           >
             {children}
           </TextInput>
 
-          {isOpen && (isFetching || suggestions.length > 0) ? (
+          {isPopupOpen ? (
             <View style={[styles.suggestions, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              {suggestions.length === 0 && isFetching ? (
+              {isHinting ? (
+                <View style={styles.suggestionHint}>
+                  <Ionicons name="search" size={16} color={colors.textSecondary} />
+                  <Text style={[styles.suggestionHintText, { color: colors.textSecondary }]}>
+                    {messages.posts.mention.hint}
+                  </Text>
+                </View>
+              ) : suggestions.length === 0 ? (
                 <View style={styles.suggestionLoading}>
                   <ActivityIndicator size="small" color={colors.textSecondary} />
                 </View>
@@ -459,6 +499,17 @@ const styles = StyleSheet.create({
   },
   suggestionScroll: {
     maxHeight: 200,
+  },
+  suggestionHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+  },
+  suggestionHintText: {
+    flexShrink: 1,
+    fontSize: FontSize.sm,
   },
   suggestionLoading: {
     padding: Spacing.md,

@@ -55,7 +55,7 @@ export function CommentComposer({
   const { messages } = useLocale();
   const t = messages.commentsSection;
 
-  const { suggestions, selectSuggestion, handleSelectionChange } = useMentionSuggestions({
+  const { suggestions, isHinting, selectSuggestion, handleSelectionChange } = useMentionSuggestions({
     value,
     onChangeText,
   });
@@ -64,7 +64,7 @@ export function CommentComposer({
 
   return (
     <View style={style}>
-      <MentionSuggestionStrip suggestions={suggestions} onSelect={selectSuggestion} />
+      <MentionSuggestionStrip suggestions={suggestions} isHinting={isHinting} onSelect={selectSuggestion} />
 
       <View
         style={[

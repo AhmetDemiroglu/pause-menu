@@ -1686,6 +1686,8 @@ export const enUSMessages = {
             },
         },
         mention: {
+            hint: "Find a person, game or list",
+            hintPeople: "Find a person",
             person: "Person",
             game: "Game",
             list: "List",

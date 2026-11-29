@@ -71,7 +71,7 @@ export function ReplyComposerModal({
   // MentionText/CommentComposer ile ayni ton.
   const mentionAccent = isDark ? colors.primaryLight : colors.primary;
 
-  const { suggestions, selectSuggestion, handleSelectionChange } = useMentionSuggestions({
+  const { suggestions, isHinting, selectSuggestion, handleSelectionChange } = useMentionSuggestions({
     value,
     onChangeText,
   });
@@ -191,6 +191,7 @@ export function ReplyComposerModal({
         {/* Oneri seridi klavyenin hemen ustunde, X'in arac cubugunun yerinde. */}
         <MentionSuggestionStrip
           suggestions={suggestions}
+          isHinting={isHinting}
           onSelect={selectSuggestion}
           style={[styles.suggestions, { borderTopColor: colors.border }]}
         />

@@ -54,7 +54,7 @@ export function MentionInput({
   textAlignVertical,
 }: MentionInputProps) {
   const { colors, isDark } = useTheme();
-  const { suggestions, selectSuggestion, handleSelectionChange } = useMentionSuggestions({
+  const { suggestions, isHinting, selectSuggestion, handleSelectionChange } = useMentionSuggestions({
     value,
     onChangeText,
     editable,
@@ -89,7 +89,7 @@ export function MentionInput({
 
   return (
     <View style={containerStyle}>
-      <MentionSuggestionStrip suggestions={suggestions} onSelect={selectSuggestion} />
+      <MentionSuggestionStrip suggestions={suggestions} isHinting={isHinting} onSelect={selectSuggestion} />
 
       <TextInput
         style={style}
