@@ -13,6 +13,7 @@ import { SocialAuthButtons } from '@/src/components/auth/SocialAuthButtons';
 import { useToast } from '@/src/components/common/Toast';
 import { FontSize, Spacing } from '@/src/constants/theme';
 import * as haptics from '@/src/utils/haptics';
+import { setGuestSession } from '@/src/utils/guest-session';
 
 export default function LoginScreen() {
   const { login } = useAuth();
@@ -58,6 +59,7 @@ export default function LoginScreen() {
     haptics.impactLight();
     const gw = messages.guestWelcome;
     showToast('info', gw.title, gw.message);
+    setGuestSession(true);
     router.replace('/(tabs)');
   };
 

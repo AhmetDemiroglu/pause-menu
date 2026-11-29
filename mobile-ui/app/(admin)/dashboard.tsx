@@ -40,9 +40,9 @@ export default function AdminDashboard() {
       destructive: true,
     });
     if (!ok) return;
+    // Giris ekranina yonlendirme kok yerlesimde (app/_layout.tsx).
     await logout();
-    router.replace('/(auth)/login');
-  }, [confirm, messages, logout, router]);
+  }, [confirm, messages, logout]);
 
   const statsQuery = useQuery({
     queryKey: ['admin', 'dashboard-stats'],

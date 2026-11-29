@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -23,6 +23,7 @@ import { usePushNotifications } from '@/src/hooks/use-push-notifications';
 import { useCacheSync } from '@/src/hooks/use-cache-sync';
 import { AnimatedSplash } from '@/src/components/brand/AnimatedSplash';
 import { markBootReady } from '@/src/utils/boot-ready';
+import { setGuestSession } from '@/src/utils/guest-session';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -47,7 +48,7 @@ const queryClient = new QueryClient({
 
 function RootLayoutNav() {
   const { isDark } = useTheme();
-  const { isLoading } = useAuth();
+  const { isLoading, isAuthenticated } = useAuth();
   const [bootTimedOut, setBootTimedOut] = useState(false);
 
   usePushNotifications();
@@ -72,6 +73,21 @@ function RootLayoutNav() {
     const timer = setTimeout(markBootReady, 120);
     return () => clearTimeout(timer);
   }, [bootReady]);
+
+  // Cikis TEK yerden giris ekranina goturur: kenar menu, ayarlar, hesap silme, yonetim paneli ve oturumun
+  // sunucuda dusmesi ayni yoldan gecer. Acik ekranlar yiginda kalmasin diye once kapatilir.
+  const wasAuthenticated = useRef(false);
+  useEffect(() => {
+    if (isAuthenticated) {
+      wasAuthenticated.current = true;
+      setGuestSession(false);
+      return;
+    }
+    if (!wasAuthenticated.current || !bootReady) return;
+    wasAuthenticated.current = false;
+    if (router.canDismiss()) router.dismissAll();
+    router.replace('/(auth)/login');
+  }, [isAuthenticated, bootReady]);
 
   // react-query "focus" kavramini RN AppState'e bagla: uygulama one gelince stale
   // query'ler (okunmamis sayaclari, konusma listesi) otomatik tazelensin. Arka planda

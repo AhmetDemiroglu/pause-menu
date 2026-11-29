@@ -1,5 +1,5 @@
-import React from 'react';
-import { Tabs } from 'expo-router';
+import React, { useSyncExternalStore } from 'react';
+import { Redirect, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/src/hooks/use-auth';
 import { useTheme } from '@/src/hooks/use-theme';
@@ -7,6 +7,7 @@ import { useLocale } from '@/src/hooks/use-locale';
 import { LoadingScreen } from '@/src/components/common/LoadingScreen';
 import { AppTabBar } from '@/src/components/shell/AppTabBar';
 import { FontSize } from '@/src/constants/theme';
+import { guestSessionStore } from '@/src/utils/guest-session';
 
 /**
  * X mimarisi: Tabs navigator YALNIZCA 5 gerçek sekme kökünü barındırır.
@@ -15,12 +16,19 @@ import { FontSize } from '@/src/constants/theme';
  * açılır, iOS'ta native interaktif geri jesti alır ve geri dönüş animasyonlu olur.
  */
 export default function TabsLayout() {
-  const { isLoading } = useAuth();
+  const { isLoading, isAuthenticated } = useAuth();
+  const isGuest = useSyncExternalStore(guestSessionStore.subscribe, guestSessionStore.get);
   const { colors } = useTheme();
   const { messages } = useLocale();
 
   if (isLoading) {
     return <LoadingScreen />;
+  }
+
+  // Giris yoksa ilk ekran giris ekranidir; sekmelere ancak oturumla ya da "misafir olarak devam et" ile
+  // girilir. Derin baglantilar (oyun, profil...) sekmelerin disinda oldugu icin girissiz de acilir.
+  if (!isAuthenticated && !isGuest) {
+    return <Redirect href="/(auth)/login" />;
   }
 
   return (

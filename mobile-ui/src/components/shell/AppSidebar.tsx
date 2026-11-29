@@ -303,9 +303,9 @@ export function AppSidebar({ children }: AppSidebarProps) {
     });
     if (!ok) return;
     closeSidebar();
+    // Giris ekranina yonlendirme kok yerlesimde (app/_layout.tsx).
     await logout();
-    setTimeout(() => router.replace('/(auth)/login'), 50);
-  }, [confirm, messages, closeSidebar, logout, router]);
+  }, [confirm, messages, closeSidebar, logout]);
 
   const handleLocaleSwitch = useCallback(
     (next: AppLocale) => {
