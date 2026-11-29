@@ -159,6 +159,14 @@
         visibility: hidden;
     }
 }
+/* Sayfa henuz gorunmuyor (on cizim, arka sekme): ilk karede bekle, gorununce bastan basla. */
+.si[data-wait],
+.si[data-wait] * {
+    animation: none !important;
+}
+.si[data-wait] .il-bars {
+    visibility: hidden;
+}
 .si[data-skip] {
     opacity: 0;
     transition: opacity 0.2s ease;

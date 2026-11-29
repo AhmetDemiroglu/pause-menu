@@ -156,6 +156,14 @@
     animation: auth-fade 0.01s linear 1.9s both;
 }
 
+/* Sayfa gorunmuyorken acilis baslamaz (auth-stage.tsx held). */
+.is-held .ai,
+.is-held .ai *,
+.is-held .auth-card,
+.is-held [data-intro-target] {
+    animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ai {
         display: none;

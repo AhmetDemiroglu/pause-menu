@@ -20,6 +20,7 @@ import { Button } from "@/core/components/ui/button";
 import { Textarea } from "@/core/components/ui/textarea";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { useLocalizedHref } from "@/core/hooks/use-localized-href";
+import { isAccessDenied } from "@/core/lib/access-denied";
 import { useAuth } from "@/core/hooks/use-auth";
 import { cn } from "@/core/lib/utils";
 import type { Review } from "@/models/review/review.model";
@@ -48,7 +49,7 @@ export function ReviewDetailView({ initialReview = null }: ReviewDetailViewProps
     const {
         data: review,
         isLoading,
-        isError,
+        error: reviewError,
     } = useQuery<Review>({
         queryKey: ["review", reviewId],
         queryFn: () => getReviewById(reviewId),
@@ -118,7 +119,8 @@ export function ReviewDetailView({ initialReview = null }: ReviewDetailViewProps
         );
     }
 
-    if (isError || !review) {
+    // Ag hatasi eldeki icerigi silmez; yetkili istegin reddi (engel, gizlilik) siler.
+    if (!review || isAccessDenied(reviewError)) {
         return (
             <div className="mx-auto flex max-w-2xl flex-col items-center gap-3 p-10 text-center">
                 <h1 className="text-2xl font-bold">{t("reviewDetail.notFoundTitle")}</h1>

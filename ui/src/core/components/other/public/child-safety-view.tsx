@@ -1,5 +1,6 @@
 "use client";
 
+import { EmailOff } from "@core/components/base/email-off";
 import { ShieldCheck, Ban, Flag, Scale, Mail, Check } from "lucide-react";
 import { useCurrentLocale } from "@/core/contexts/locale-context";
 
@@ -131,7 +132,9 @@ export function ChildSafetyView() {
                                             {s.list.map((item) => (
                                                 <li key={item} className="flex items-start gap-2.5">
                                                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600/80 dark:text-emerald-400/80" />
-                                                    <span>{item}</span>
+                                                    <span>
+                                                        <EmailOff>{item}</EmailOff>
+                                                    </span>
                                                 </li>
                                             ))}
                                         </ul>
@@ -153,9 +156,11 @@ export function ChildSafetyView() {
                         <div className="mt-4 text-sm leading-relaxed text-muted-foreground">
                             <p>
                                 {t.contactLead}{" "}
+                                <EmailOff>
                                 <a href="mailto:info@pausemenu.app" className="font-medium text-primary hover:underline">
                                     info@pausemenu.app
                                 </a>
+                                </EmailOff>
                             </p>
                         </div>
                     </section>

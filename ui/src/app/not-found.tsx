@@ -1,5 +1,6 @@
 "use client";
 
+import { EmailOff } from "@core/components/base/email-off";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CircleArrowDown, Gamepad2, Home, List, Rocket, Search, Settings, Sparkles, UserCircle, Users } from "lucide-react";
@@ -119,7 +120,9 @@ export default function NotFound() {
                         </div>
                     </div>
 
+                    <EmailOff>
                     <p className="text-xs text-muted-foreground/60">{t("notFound.support", { email: "info@pausemenu.app" })}</p>
+                    </EmailOff>
                 </div>
             </div>
 

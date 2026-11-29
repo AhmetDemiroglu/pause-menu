@@ -1,15 +1,13 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { preconnect } from "react-dom";
+import CoverWall from "@core/components/other/cover-wall/cover-wall";
 import { IntroLogo } from "@core/components/base/intro/intro-logo";
 import { useI18n } from "@/core/contexts/locale-context";
 import { cn } from "@/core/lib/utils";
 import "@core/components/base/intro/intro.css";
 import "./auth-stage.css";
-
-// Duvar ve seckisi ayri parcada iner: giris formu onu beklemez.
-const CoverWall = dynamic(() => import("@core/components/other/cover-wall/cover-wall"), { ssr: false });
 
 /** Acilis sekme basina bir kez oynar: giris <-> kayit <-> ana sayfa gecislerinde tekrar etmez. */
 let introPlayed = false;
@@ -36,10 +34,14 @@ function layoutBox(node: HTMLElement) {
  * hareket CSS'tir: JS gec gelirse logo ortada soner, kart yine zamaninda gorunur.
  */
 export function AuthStage({ children }: { children: React.ReactNode }) {
+    // Kapaklarin cogu buradan iner; baglanti HTML okunurken kurulur.
+    preconnect("https://images.igdb.com");
     const t = useI18n();
     const stageRef = useRef<HTMLDivElement>(null);
     const [intro, setIntro] = useState(() => !introPlayed);
     const [revealed, setRevealed] = useState(() => introPlayed);
+    // Sayfa on cizimde ya da arka sekmede: acilis gorunene kadar ilk karede bekler.
+    const [held, setHeld] = useState(false);
 
     useLayoutEffect(() => {
         const stage = stageRef.current;
@@ -68,8 +70,23 @@ export function AuthStage({ children }: { children: React.ReactNode }) {
             return;
         }
         // Hidrasyon gec kaldiysa CSS zamani onden gider; perde anini sayfa acilisina gore hesapla.
-        const timer = setTimeout(() => setRevealed(true), Math.max(0, REVEAL_MS - 250));
-        return () => clearTimeout(timer);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const run = () => {
+            setHeld(false);
+            timer = setTimeout(() => setRevealed(true), Math.max(0, REVEAL_MS - 250));
+        };
+        const doc = document as Document & { prerendering?: boolean };
+        const waitFor = doc.prerendering ? "prerenderingchange" : document.visibilityState === "hidden" ? "visibilitychange" : null;
+        if (waitFor) {
+            setHeld(true);
+            document.addEventListener(waitFor, run, { once: true });
+        } else {
+            run();
+        }
+        return () => {
+            if (waitFor) document.removeEventListener(waitFor, run);
+            clearTimeout(timer);
+        };
     }, []);
 
     const skip = () => {
@@ -78,7 +95,7 @@ export function AuthStage({ children }: { children: React.ReactNode }) {
     };
 
     return (
-        <div ref={stageRef} className={cn("auth-stage dark", intro && "is-intro")}>
+        <div ref={stageRef} className={cn("auth-stage dark", intro && "is-intro", held && "is-held")}>
             <div className="auth-backdrop">
                 <CoverWall flowing={revealed} />
                 <div aria-hidden className="auth-veil" />

@@ -15,7 +15,8 @@ import { AdminGameRefreshButton } from "./admin-game-refresh-button";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { getDateLocaleCode } from "@/i18n/config";
 import placeHolder2 from "@core/assets/placeholder2.png";
-import { getImageUrl } from "@/core/lib/get-image-url";
+import { getGameImageUrl, getImageUrl } from "@/core/lib/get-image-url";
+import { cn } from "@/core/lib/utils";
 
 interface GameHeroProps {
     game: Game;
@@ -23,6 +24,13 @@ interface GameHeroProps {
     /** Oyun henuz cikmadi: puan cubugu kilit metnini gosterir. */
     reviewLocked?: boolean;
 }
+
+/** Uzun adlar ("The Witcher 2: Assassins of Kings Enhanced Edition") gorselin ustune tasmadan sigar. */
+const titleSize = (name: string) => {
+    if (name.length > 34) return "text-[1.7rem] md:text-4xl xl:text-[2.75rem]";
+    if (name.length > 15) return "text-3xl md:text-5xl xl:text-[3.4rem]";
+    return "text-4xl md:text-6xl xl:text-7xl";
+};
 
 export const GameHero = ({ game, onOpenReviewModal, reviewLocked = false }: GameHeroProps) => {
     const t = useI18n();
@@ -64,12 +72,6 @@ export const GameHero = ({ game, onOpenReviewModal, reviewLocked = false }: Game
 
     const isAdded = wishlistStatus?.isInWishlist ?? false;
     const isButtonLoading = isStatusLoading || isWishlistLoading;
-    const heroDescriptionSource = locale === "tr" ? game.descriptionTr : game.description;
-    const heroDescription = heroDescriptionSource
-        ?.replace(/<[^>]*>/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-
     const handleWishlistClick = () => {
         if (!isAuthenticated) {
             toast.error(t("reviewList.wishlistLoginTitle"), { description: t("reviewList.wishlistLoginDescription") });
@@ -90,64 +92,77 @@ export const GameHero = ({ game, onOpenReviewModal, reviewLocked = false }: Game
 
     // Yalniz gercek gorsel yardimcidan gecer: placeholder yolu yardimciya girerse API adresi onune eklenirdi.
     const heroSrc = getImageUrl(game.backgroundImage);
+    // RAWG gorseli uc boyda sunulur: gorsel artik yatay bir alan dolduruyor (telefonda ustte serit, genis
+    // ekranda sagdaki %70), eski tam yukseklik kirpmasindaki bulaniklik kalmadi.
+    const isRawg = !!heroSrc && getGameImageUrl(game.backgroundImage, 1280) !== heroSrc;
 
     // Tarih arayuz dilinde: Ingilizce sayfada "14 Mart 2024" yaziyordu.
     const releaseDate = game.released ? new Date(game.released).toLocaleDateString(getDateLocaleCode(locale), { month: "long", day: "numeric", year: "numeric" }) : null;
+    const studio = game.developers?.[0]?.name ?? game.publishers?.[0]?.name;
+    const genres = game.genres?.slice(0, 3) ?? [];
 
-    // Hero her iki temada da koyu sinematik yuzey (ana sayfa hero-slider ile ayni #0D0915).
-    // Onceki hali gradyani --background'a akitiyordu: acik temada beyaz metin beyaz zemine
-    // dusuyor ve baslik okunmuyordu. Koyu temada gorunum degismedi (dark: varyantlari).
+    // Duzen: yazi ve dugmeler koyu duz zeminde, gorsel ayri alanda. Genis ekranda gorsel sagda durur ve
+    // sola dogru zemine karisir; telefonda ustte serittir, altina dogru karisir. Yazi gorselin yalniz
+    // karismis kenarina deger. Onceki hali tam genislik gorsel + karartmaydi: yukseklik ~900 px'i buluyor, dugmeler ve
+    // puan cubugu ekranin altinda kaliyordu. Aciklama kaldirildi: hemen altta "Hakkinda" ayni metni verir.
+    // Yuzey her iki temada koyu (ana sayfa hero-slider ile ayni #0D0915), acik temada da okunur.
     return (
-        <div className="relative w-full min-h-[550px] overflow-hidden rounded-3xl shadow-2xl bg-[#0D0915] dark:bg-background border border-white/5">
-            <div className="absolute inset-0 transition-transform duration-1000 hover:scale-105">
-                {/*
-                 * Hero gorseli sayfanin LCP ogesi. Onceden CSS backgroundImage ile RAWG ORIJINALI
-                 * iniyordu (Last of Us: 1920x1080, 214 KB) ve dusuk oncelikliydi: Lighthouse mobil
-                 * LCP 9 sn, surenin %79'u bu gorselin inmesi. Simdi <img> + fetchPriority=high.
-                 * Boyut bilerek orijinal: telefonda kutu ~362x700 px ve object-cover, olcek YUKSEKLIGE
-                 * gore. resize/640 belirgin, resize/1280 3x ekranda hafif bulaniyordu (gorunum korunur).
-                 * Bu oyunda resize/1920 orijinalden buyuk cikti (250 KB / 214 KB). Orijinali birkac MB olan
-                 * oyunlarda hero hala agir; ayri is. Gorsel RAWG CDN'inden gelir.
-                 * /placeholder-game.jpg diye bir dosya yoktu (404); yedek gorsel diger kartlarla ayni.
-                 */}
+        <div className="relative isolate w-full overflow-hidden rounded-3xl border border-white/5 bg-[#0D0915] shadow-xl dark:bg-card">
+            {/*
+             * Hero gorseli sayfanin LCP ogesi: <img> + fetchPriority=high.
+             * /placeholder-game.jpg diye bir dosya yoktu (404); yedek gorsel diger kartlarla ayni.
+             */}
+            <div className="relative aspect-video w-full [mask-image:linear-gradient(to_bottom,black_55%,transparent)] md:absolute md:inset-y-0 md:right-0 md:-z-10 md:aspect-auto md:w-[72%] md:[mask-image:linear-gradient(to_right,transparent,rgba(0,0,0,0.35)_28%,black_62%)]">
                 <img
                     src={heroSrc ?? placeHolder2.src}
+                    srcSet={
+                        isRawg
+                            ? `${getGameImageUrl(game.backgroundImage, 640)} 640w, ${getGameImageUrl(game.backgroundImage, 1280)} 1280w, ${getGameImageUrl(game.backgroundImage, 1920)} 1920w`
+                            : undefined
+                    }
+                    sizes="(max-width: 767px) 100vw, 1100px"
                     alt=""
                     fetchPriority="high"
                     loading="eager"
                     decoding="async"
-                    className="absolute inset-0 h-full w-full object-cover object-center"
+                    className="absolute inset-0 h-full w-full object-cover object-[50%_22%]"
                 />
-                <div className="absolute inset-0 bg-linear-to-t from-[#0D0915] via-[#0D0915]/90 via-30% to-transparent dark:from-background dark:via-background/90" />
-                <div className="absolute inset-0 bg-linear-to-r from-[#0D0915] via-[#0D0915]/50 to-transparent dark:from-background dark:via-background/50" />
+                {/* Sag alttaki puan kartinin altinda gorsel hafif koyulur; ust yari dokunulmadan kalir. */}
+                <div aria-hidden className="absolute inset-x-0 bottom-0 hidden h-1/2 bg-linear-to-t from-[#0D0915]/75 to-transparent md:block dark:from-card/75" />
             </div>
 
-            <div className="relative h-full flex flex-col justify-end px-5 pt-40 pb-7 md:px-12 md:pt-62 md:pb-10 lg:px-16 lg:pb-12 z-10">
-                <div className="flex flex-wrap items-center gap-4 text-sm font-medium text-white/80 mb-4">
-                    {releaseDate && (
-                        <div className="flex items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-full backdrop-blur-md border border-white/10">
-                            <Calendar size={14} className="text-white/60" />
-                            <span className="uppercase tracking-wide text-xs">{releaseDate}</span>
-                        </div>
-                    )}
+            <div className="relative -mt-16 flex flex-col gap-6 px-5 pb-6 md:mt-0 md:min-h-[400px] md:justify-end md:px-9 md:pb-9 md:pt-16 lg:px-11 xl:min-h-[430px]">
+                <div className="md:max-w-[62%]">
+                    <h1 className={cn("text-balance font-black leading-[1.02] tracking-tight text-white", titleSize(game.name))}>{game.name}</h1>
 
-                    {game.platforms && game.platforms.length > 0 && (
-                        <div className="flex items-center gap-2 bg-black/30 px-3 py-1.5 rounded-full backdrop-blur-md border border-white/10">
-                            <PlatformIcons platforms={game.platforms} />
+                    <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/75">
+                        {releaseDate ? (
+                            <span className="inline-flex items-center gap-1.5">
+                                <Calendar size={15} className="text-white/55" aria-hidden />
+                                {releaseDate}
+                            </span>
+                        ) : null}
+                        {studio ? <span className="max-w-[16rem] truncate">{studio}</span> : null}
+                        {game.platforms?.length ? (
+                            <span className="[&_svg]:text-white/75">
+                                <PlatformIcons platforms={game.platforms} />
+                            </span>
+                        ) : null}
+                    </div>
+
+                    {genres.length ? (
+                        <div className="mt-3.5 flex flex-wrap gap-1.5">
+                            {genres.map((genre) => (
+                                <span key={genre.slug} className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/85">
+                                    {genre.name}
+                                </span>
+                            ))}
                         </div>
-                    )}
+                    ) : null}
                 </div>
 
-                <h1 className="text-4xl md:text-7xl lg:text-8xl font-black text-white mb-4 md:mb-8 leading-[0.95] md:leading-[0.9] tracking-tight drop-shadow-2xl">{game.name}</h1>
-
-                {heroDescription ? (
-                    <p className="mb-5 md:mb-8 max-w-4xl text-sm leading-7 text-white/70 md:text-base line-clamp-3 md:line-clamp-4">
-                        {heroDescription}
-                    </p>
-                ) : null}
-
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:items-end">
-                    <div className="lg:col-span-7 flex flex-wrap gap-3">
+                <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+                    <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-stretch">
                         <button
                             onClick={() => {
                                 if (!isAuthenticated) {
@@ -156,24 +171,24 @@ export const GameHero = ({ game, onOpenReviewModal, reviewLocked = false }: Game
                                 }
                                 setIsListDialogOpen(true);
                             }}
-                            className="group flex items-center gap-3 bg-white text-black pl-4 pr-6 py-3.5 rounded-xl hover:bg-zinc-200 transition-all active:scale-95 shadow-[0_0_20px_rgba(255,255,255,0.3)] cursor-pointer"
+                            className="group flex h-14 cursor-pointer items-center gap-3 rounded-xl bg-white pl-3.5 pr-5 text-black transition-all hover:bg-zinc-200 active:scale-95"
                         >
                             <div className="bg-black text-white p-1 rounded-full group-hover:rotate-90 transition-transform">
                                 <Plus size={20} strokeWidth={3} />
                             </div>
                             <div className="flex flex-col items-start leading-none">
-                                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">{t("reviewList.addAction")}</span>
-                                <span className="text-lg font-bold">{t("reviewList.selectList")}</span>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-600">{t("reviewList.addAction")}</span>
+                                <span className="mt-1 text-base font-bold">{t("reviewList.selectList")}</span>
                             </div>
                         </button>
 
                         <button
                             onClick={handleWishlistClick}
                             disabled={isButtonLoading}
-                            className={`flex items-center gap-3 border px-6 py-3.5 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                            className={`flex h-14 cursor-pointer items-center gap-3 rounded-xl border px-5 transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                                 isAdded
-                                    ? "bg-red-500/20 text-red-400 border-red-500/50 hover:bg-red-500/30"
-                                    : "bg-white/5 text-white border-white/10 hover:bg-white/10 hover:border-white/20"
+                                    ? "border-red-500/50 bg-red-950/70 text-red-300 backdrop-blur-md hover:bg-red-900/70"
+                                    : "border-white/15 bg-[#0D0915]/60 text-white backdrop-blur-md hover:border-white/25 hover:bg-white/15"
                             }`}
                         >
                             {isButtonLoading ? (
@@ -185,32 +200,32 @@ export const GameHero = ({ game, onOpenReviewModal, reviewLocked = false }: Game
                             )}
 
                             <div className="flex flex-col items-start leading-none">
-                                <span className={`text-[10px] font-bold uppercase tracking-wider ${isAdded ? "text-red-400" : "text-white/40"}`}>
+                                <span className={`text-[10px] font-bold uppercase tracking-wider ${isAdded ? "text-red-300" : "text-white/65"}`}>
                                     {isAdded ? t("reviewList.removeAction") : t("reviewList.addAction")}
                                 </span>
                                 <span className="text-base font-bold mt-1">{t("reviewList.wishlistName")}</span>
                             </div>
                         </button>
 
-                        <FavoriteButton gameId={game.rawgId} className="h-[70px] w-[58px] rounded-xl flex items-center justify-center bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20" />
+                        <FavoriteButton gameId={game.rawgId} className="h-12 w-full border-white/15 sm:h-14 sm:w-14 bg-[#0D0915]/60 hover:border-white/25 hover:bg-white/15" />
                         <button
                             type="button"
                             onClick={handleShare}
                             aria-label={t("common.share")}
                             title={t("common.share")}
-                            className="flex items-center justify-center w-14 bg-white/5 text-white border border-white/10 rounded-xl hover:bg-white/10 hover:border-white/20 transition-all cursor-pointer backdrop-blur-md"
+                            className="flex h-12 w-full cursor-pointer items-center justify-center rounded-xl border border-white/15 sm:h-14 sm:w-14 bg-[#0D0915]/60 text-white backdrop-blur-md transition-all hover:border-white/25 hover:bg-white/15"
                         >
                             <Share2 size={20} aria-hidden />
                         </button>
 
                         {isAdmin && !game.metacritic && (
-                            <div className="flex items-center justify-center w-14 bg-red-500/10 text-red-500 border border-red-500/20 rounded-xl hover:bg-red-500/20 hover:border-red-500/30 transition-all cursor-pointer backdrop-blur-md">
+                            <div className="flex h-14 w-14 items-center justify-center bg-red-500/10 text-red-500 border border-red-500/20 rounded-xl hover:bg-red-500/20 hover:border-red-500/30 transition-all cursor-pointer backdrop-blur-md">
                                 <AdminGameRefreshButton gameId={game.id} />
                             </div>
                         )}
                     </div>
 
-                    <div className="lg:col-span-5 lg:flex lg:justify-end">
+                    <div className="w-full rounded-2xl border border-white/10 bg-[#0D0915]/75 p-4 backdrop-blur-md md:max-w-md lg:w-[380px] lg:shrink-0 dark:bg-black/45">
                         <GameRatingBar rating={game.gghubRating || 0} onRateClick={onOpenReviewModal} actionLabel={reviewLocked ? t("reviewList.rateLocked") : myReview ? t("reviewList.rateEdit") : t("reviewList.ratePrompt")} />
                     </div>
                 </div>

@@ -513,15 +513,14 @@ export default function HomeSocialFeed({ isAuthenticated }: HomeSocialFeedProps)
                     kabı (authenticated) layout'undaki <main className="overflow-y-auto">.
 
                     Konum: sticky `top`, kabın padding'inden SONRA ölçülür ve <main>'in
-                    üst padding'i zaten --topbar-h + boşluk. Buraya bir daha --topbar-h
-                    yazınca çubuk üst kapsülün 72px altında asılı kalıyordu. Negatif
-                    değerler o boşluğu geri alır: çubuk her genişlikte üst kapsülün
-                    8px altına oturur.
+                    üst padding'i zaten --topbar-h. Buraya bir daha --topbar-h yazınca çubuk
+                    üst kapsülün 72px altında asılı kalıyordu. Çubuk her genişlikte üst
+                    kapsülün 8px altına oturur (telefonda o 8px <main>'in padding'inden gelir).
 
                     Yüzey üst çubukla aynı cam; arkasında opak şerit yok, akış iki
                     kapsülün altından görünerek kayar.
                 */}
-                <div className="sticky top-0 z-20 md:-top-2 2xl:-top-4">
+                <div className="sticky top-0 z-20 md:top-2">
                     <GlassCapsule tone="dense">
                         <div className="flex items-center gap-1 p-1">
                             <TabsList className="grid h-9 min-w-0 flex-1 grid-cols-3 rounded-full bg-transparent p-0">

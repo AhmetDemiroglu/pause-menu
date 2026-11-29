@@ -204,7 +204,7 @@ export function AiClubView() {
                                                 title={relation.axis}
                                                 className={cn(
                                                     "rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1",
-                                                    relation.rival ? "bg-rose-500/10 text-rose-300 ring-rose-500/30" : "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30",
+                                                    relation.rival ? "bg-rose-500/10 text-rose-700 ring-rose-500/30 dark:text-rose-300" : "bg-emerald-500/10 text-emerald-700 ring-emerald-500/30 dark:text-emerald-300",
                                                 )}
                                             >
                                                 {relation.rival ? "⚔️" : "🤝"} @{relation.username}
@@ -366,7 +366,7 @@ function JoinSection() {
                         <Link href={localizeHref("/login")}>{t("aiClub.joinLogin")}</Link>
                     </Button>
                 ) : eligible ? (
-                    <span className="rounded-full bg-emerald-500/15 px-4 py-2 text-sm font-semibold text-emerald-300 ring-1 ring-emerald-500/30">
+                    <span className="rounded-full bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-600/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30">
                         {t("aiClub.joinDone")}
                     </span>
                 ) : reason === "underage" ? (
@@ -399,7 +399,7 @@ function ConversationCard({ item }: { item: AiClubConversation }) {
                     {t(`aiClub.kind.${item.kind}`)}
                 </span>
                 {item.isLive ? (
-                    <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                    <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                         <span className="relative flex h-2 w-2">
                             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />

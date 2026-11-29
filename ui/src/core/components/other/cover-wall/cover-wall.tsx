@@ -17,6 +17,9 @@ export default function CoverWall({ flowing }: { flowing: boolean }) {
     const wallRef = useRef<HTMLDivElement>(null);
     const activeRef = useRef<HTMLElement | null>(null);
     const rateRef = useRef({ current: 1, target: 1, frame: 0, ease: 0.14 });
+    // Sunucu tek kopya basar: kapaklar HTML okunurken, acilis oynarken inmeye baslar. Dikissiz dongunun
+    // ikinci kopyasi istemcide eklenir (ayni adresler, yeni istek yok).
+    const [copies, setCopies] = useState([0]);
     const [selected, setSelected] = useState<CoverWallGame | null>(null);
     const [open, setOpen] = useState(false);
 
@@ -47,10 +50,18 @@ export default function CoverWall({ flowing }: { flowing: boolean }) {
         if (!wall || !flowing) return;
         wall.dataset.on = "true";
         if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            rateRef.current.current = 9;
-            setRate(1, 0.035);
+            rateRef.current.current = 5;
+            setRate(1, 0.03);
         }
     }, [flowing]);
+
+    useEffect(() => {
+        setCopies([0, 1]);
+        // Hidrasyondan once inen gorsellerin load olayini React gormez.
+        wallRef.current?.querySelectorAll("img").forEach((img) => {
+            if (img.complete && img.naturalWidth > 0) img.setAttribute("data-loaded", "true");
+        });
+    }, []);
 
     useEffect(() => {
         const rate = rateRef.current;
@@ -105,12 +116,22 @@ export default function CoverWall({ flowing }: { flowing: boolean }) {
                 {columns.map((column, columnIndex) => (
                     <div key={columnIndex} className="cw-col" style={{ "--cw-t": `${64 + ((columnIndex * 23) % 37)}s` } as React.CSSProperties}>
                         <div className="cw-track">
-                            {[0, 1].map((copy) =>
+                            {copies.map((copy) =>
                                 column.map((game, row) => (
                                     <div key={`${copy}-${game.slug}`} className={row < 8 ? "cw-slot" : "cw-slot cw-extra"} data-i={columnIndex * PER_COLUMN + row}>
-                                        <div className="cw-card">
+                                        <div className="cw-card" style={{ backgroundColor: game.color }}>
                                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                                            <img src={coverUrl(game.cover)} alt="" width={132} height={198} loading="lazy" decoding="async" draggable={false} />
+                                            <img
+                                                src={coverUrl(game.cover)}
+                                                alt=""
+                                                width={132}
+                                                height={198}
+                                                // Telefonda da cizilen ilk 6 sutunun ekrana giren kapaklari beklemeden iner;
+                                                // genis ekran sutunlari ve alt siralar yerlesimden sonra (lazy).
+                                                loading={columnIndex < 6 && row < 7 ? "eager" : "lazy"}
+                                                decoding="async"
+                                                draggable={false}
+                                            />
                                             <div className="cw-cap">
                                                 <b>{game.name}</b>
                                                 {game.year ? <span>{game.year}</span> : null}

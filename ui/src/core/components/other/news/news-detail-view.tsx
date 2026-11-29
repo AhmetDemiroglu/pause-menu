@@ -115,7 +115,7 @@ export function NewsDetailView({ article, latest }: { article: NewsDetail; lates
                     ) : null}
                 </article>
 
-                <aside className="min-w-0 space-y-6 lg:sticky lg:top-20 lg:self-start">
+                <aside className="min-w-0 space-y-6 lg:sticky lg:top-2 lg:self-start">
                     <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
                         <div>
                             <h2 className="font-semibold">{t("news.sources")}</h2>

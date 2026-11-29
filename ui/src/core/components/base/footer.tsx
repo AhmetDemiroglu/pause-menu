@@ -1,5 +1,6 @@
 "use client";
 
+import { EmailOff } from "@core/components/base/email-off";
 import Link from "next/link";
 import { Mail } from "lucide-react";
 import { The_Girl_Next_Door } from "next/font/google";
@@ -72,6 +73,7 @@ export function Footer() {
                                         <Link href={buildLocalizedPathname("/support", locale)} className="w-fit py-1 text-sm text-foreground/80 transition-colors hover:text-primary">
                                             {t("footer.support")}
                                         </Link>
+                                        <EmailOff>
                                         <a
                                             href="mailto:info@pausemenu.app"
                                             title="info@pausemenu.app"
@@ -80,6 +82,7 @@ export function Footer() {
                                             <Mail className="h-3.5 w-3.5" />
                                             {t("footer.contact")}
                                         </a>
+                                        </EmailOff>
                                     </div>
                                 </div>
                                 <div className="flex flex-col gap-3">

@@ -6,6 +6,8 @@ export interface CoverWallGame {
     year: number | null;
     /** "igdb:<image_id>" ya da "steam:<appid>" */
     cover: string;
+    /** Kapagin ortalama rengi: gorsel inene kadar yuva bu renktedir, duvar hic bos gorunmez. */
+    color: string;
 }
 
 /**

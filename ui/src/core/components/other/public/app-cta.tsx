@@ -1,5 +1,6 @@
 "use client";
 
+import { EmailOff } from "@core/components/base/email-off";
 import { Mail, ArrowUpRight } from "lucide-react";
 import { useCurrentLocale } from "@/core/contexts/locale-context";
 import { StoreButtons } from "@/core/components/other/public/store-buttons";
@@ -50,6 +51,7 @@ export function AppDownloadCTA() {
                 />
                 <h3 className="text-lg font-semibold tracking-tight">{t.contactTitle}</h3>
                 <p className="mt-1 text-sm text-muted-foreground">{t.contactDesc}</p>
+                <EmailOff>
                 <a
                     href="mailto:info@pausemenu.app"
                     className="mt-4 inline-flex items-center gap-2 rounded-full border border-border/60 bg-secondary/40 px-4 py-2.5 text-sm font-medium transition-colors hover:border-orange-400/60 hover:text-orange-400"
@@ -58,6 +60,7 @@ export function AppDownloadCTA() {
                     info@pausemenu.app
                     <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
                 </a>
+                </EmailOff>
             </div>
         </section>
     );

@@ -12,6 +12,7 @@ import { PostComposer } from "@/core/components/other/posts/post-composer";
 import { Button } from "@/core/components/ui/button";
 import { Skeleton } from "@/core/components/ui/skeleton";
 import { useI18n } from "@/core/contexts/locale-context";
+import { isAccessDenied } from "@/core/lib/access-denied";
 import { useAuth } from "@/core/hooks/use-auth";
 import { useLocalizedHref } from "@/core/hooks/use-localized-href";
 import type { Post } from "@/models/post/post.model";
@@ -35,7 +36,11 @@ export function PostDetailView({ initialPost = null }: PostDetailViewProps) {
     const postQueryKey = useMemo(() => ["post", postId], [postId]);
     const repliesQueryKey = useMemo(() => ["post-replies", postId], [postId]);
 
-    const { data: post, isLoading } = useQuery({
+    const {
+        data: post,
+        isLoading,
+        error: postError,
+    } = useQuery({
         queryKey: postQueryKey,
         queryFn: () => getPost(postId),
         enabled: Number.isFinite(postId),
@@ -85,7 +90,8 @@ export function PostDetailView({ initialPost = null }: PostDetailViewProps) {
 
     // Veri varken (sunucudan gelen initialData) arka plan tazelemesinin hatasi icerigi silmez. API Googlebot'a
     // robots ile kapali: tazeleme orada hep duser ve eskiden Google sayfayi hata ekrani olarak goruyordu.
-    if (!post) {
+    // Yetkili istegin reddi farkli: engel ya da gizlilik varsa anonim sunucu verisi ekranda kalmaz.
+    if (!post || isAccessDenied(postError)) {
         return (
             <div className="mx-auto w-full max-w-2xl space-y-4 p-6 text-center">
                 <h1 className="text-xl font-bold">{t("posts.notFoundTitle")}</h1>

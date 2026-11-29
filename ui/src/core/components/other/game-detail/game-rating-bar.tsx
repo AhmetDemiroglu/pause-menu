@@ -54,18 +54,18 @@ export const GameRatingBar = ({ rating, onRateClick, actionLabel }: GameRatingBa
     const percentage = rating === 0 ? 0 : (rating / 10) * 100;
 
     return (
-        <div className="w-full max-w-md group">
+        <div className="group w-full">
             {/* Üst Bilgi: Etiket ve Puan */}
             <div className="flex items-end justify-between mb-2 px-1">
                 <div className="flex items-center gap-2">
                     <Icon size={24} className={`${info.text} drop-shadow-md`} />
                     {/* Baslik degil, puan etiketi: h3 iken sayfada h1'den sonra h2'siz h3 kaliyordu (heading-order). */}
-                    <p className={`text-2xl font-black tracking-tight ${info.text} drop-shadow-sm`}>
+                    <p className={`whitespace-nowrap text-lg font-black tracking-tight sm:text-xl ${info.text} drop-shadow-sm`}>
                         {info.label}
                     </p>
                 </div>
-                <div className="flex flex-col items-end leading-none">
-                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">{t("gameRating.scoreLabel")}</span>
+                <div className="flex max-w-24 flex-col items-end text-right leading-none sm:max-w-none">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">{t("gameRating.scoreLabel")}</span>
                     <span className={`text-xl font-bold ${info.text}`}>{rating.toFixed(1)}</span>
                 </div>
             </div>
@@ -73,7 +73,7 @@ export const GameRatingBar = ({ rating, onRateClick, actionLabel }: GameRatingBa
             {/* Renkli Bar Tasarımı */}
             <div
                 onClick={onRateClick}
-                className="h-6 w-full bg-zinc-900/80 rounded-full overflow-hidden relative shadow-inner border border-white/5 cursor-pointer hover:border-white/10 transition-all"
+                className="relative h-5 w-full cursor-pointer overflow-hidden rounded-full border border-white/10 bg-white/10 shadow-inner transition-all hover:border-white/20"
             >
                 {/* Noise dokusu kaldirildi: grainy-gradients.vercel.app 402 donuyordu, doku hic
                     gorunmuyordu ve her oyun sayfasinda konsol hatasi birakiyordu. */}
@@ -97,15 +97,15 @@ export const GameRatingBar = ({ rating, onRateClick, actionLabel }: GameRatingBa
 
             {/* Alt Link (Call to Action) */}
             <div className="mt-3 flex justify-between items-center">
-                <div
+                {/* Dugme: cubuk fareyle, bu satir klavyeyle de acilir. */}
+                <button
+                    type="button"
                     onClick={onRateClick}
-                    className="text-xs font-medium text-zinc-500 group-hover:text-white transition-colors cursor-pointer flex items-center gap-1"
+                    className="cursor-pointer text-left text-xs font-medium text-zinc-300 underline decoration-zinc-500 underline-offset-4 transition-colors group-hover:text-white group-hover:decoration-white"
                 >
-                    <span className="underline decoration-zinc-700 underline-offset-4 group-hover:decoration-white">
-                        {actionLabel ?? t("gameRating.clickToRate")}
-                    </span>
-                </div>
-                <span className="text-[10px] text-zinc-600">{t("gameRating.outOfTen")}</span>
+                    {actionLabel ?? t("gameRating.clickToRate")}
+                </button>
+                <span className="text-[10px] text-zinc-400">{t("gameRating.outOfTen")}</span>
             </div>
         </div>
     );

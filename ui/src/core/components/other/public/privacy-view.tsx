@@ -1,5 +1,6 @@
 "use client";
 
+import { EmailOff } from "@core/components/base/email-off";
 import { Shield, Info, Database, Target, Cookie, Share2, Clock, UserCheck, Lock, RefreshCw, Mail, Check, Trash2, Globe, Smartphone, Bot, Plane } from "lucide-react";
 import Link from "next/link";
 import { AppDownloadCTA } from "@core/components/other/public/app-cta";
@@ -320,9 +321,11 @@ export function PrivacyView() {
                         <div className="mt-4 text-sm leading-relaxed text-muted-foreground">
                             <p>
                                 {t.contactLead}{" "}
+                                <EmailOff>
                                 <a href="mailto:info@pausemenu.app" className="font-medium text-primary hover:underline">
                                     info@pausemenu.app
                                 </a>
+                                </EmailOff>
                             </p>
                         </div>
                     </section>

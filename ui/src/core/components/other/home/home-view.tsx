@@ -123,7 +123,7 @@ export default function HomeView({ initialContent = null }: { initialContent?: H
                         {/* Desktop sidebar: viewport'a sabit; içeriği taşarsa sayfa dışına
                             çıkmak yerine kendi içinde kayar (liderlik tablosu hep erişilebilir). */}
                         <aside className="hidden xl:col-span-4 xl:block">
-                            <div className="no-scrollbar sticky top-0 max-h-[calc(100dvh-var(--topbar-h)-2rem)] md:-top-2 2xl:-top-4 overflow-y-auto">
+                            <div className="no-scrollbar sticky top-0 max-h-[calc(100dvh-var(--topbar-h)-2rem)] overflow-y-auto md:top-2">
                                 <HomeRightSidebar trending={content.trendingLocal} leaders={content.topGamers} totalGames={siteStats?.totalGames} />
                             </div>
                         </aside>

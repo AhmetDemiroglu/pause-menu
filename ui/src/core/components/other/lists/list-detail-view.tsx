@@ -19,7 +19,10 @@ import { AddGameToListModal } from "@core/components/other/lists/add-game-to-lis
 import { ListCommentSection } from "@/core/components/other/lists/list-comment-section";
 import { AxiosError } from "axios";
 import { ReportDialog } from "@core/components/base/report-dialog";
+import Link from "next/link";
 import { useI18n } from "@/core/contexts/locale-context";
+import { useLocalizedHref } from "@/core/hooks/use-localized-href";
+import { isAccessDenied } from "@/core/lib/access-denied";
 
 interface ListDetailViewProps {
     /** Sunucuda anonim cekilen liste (page.tsx). Erisilemez/hata durumunda null. */
@@ -28,6 +31,7 @@ interface ListDetailViewProps {
 
 export function ListDetailView({ initialList = null }: ListDetailViewProps) {
     const t = useI18n();
+    const localizeHref = useLocalizedHref();
     const params = useParams();
     const listId = Number(params.listId);
 
@@ -40,12 +44,19 @@ export function ListDetailView({ initialList = null }: ListDetailViewProps) {
     const [visibleGameRows, setVisibleGameRows] = useState(2);
     const [isReportDialogOpen, setIsReportDialogOpen] = useState(false);
 
-    const { data: listDetail, isLoading } = useQuery<UserListDetail>({
+    const {
+        data: listDetail,
+        isLoading,
+        error: listError,
+    } = useQuery<UserListDetail>({
         queryKey: ["list-detail", listId],
         queryFn: () => listApi.getListDetail(listId),
         enabled: !isNaN(listId) && listId > 0,
         // Sunucudan gelen liste ilk HTML'de cizilir (oyunlar tarayiciya JS'siz gorunur).
         initialData: initialList ?? undefined,
+        // Erisim reddi bu sayfada kendi ekraniyla gosterilir.
+        meta: { suppressGlobalToast: true },
+        retry: (count, error) => !isAccessDenied(error) && count < 1,
     });
 
     // Sunucu verisi anonimdir: isFollowing ve sahiplik bilgisi yok. Kimlik cozulunce tazelenir.
@@ -55,11 +66,16 @@ export function ListDetailView({ initialList = null }: ListDetailViewProps) {
         }
     }, [user, initialList, listId, queryClient]);
 
+    // Yetkili istek reddedildi (gizli liste, engel): anonim sunucu verisi ekranda KALMAZ.
+    const accessDenied = isAccessDenied(listError);
+
     const { data: myRatingData } = useQuery({
         queryKey: ["my-list-rating", listId, user?.id],
         queryFn: () => listRatingApi.getMyListRating(listId),
-        enabled: !!listDetail && !!user,
+        enabled: !!listDetail && !!user && !accessDenied,
         staleTime: 1000 * 60 * 5,
+        meta: { suppressGlobalToast: true },
+        retry: false,
     });
 
     const myRating = myRatingData?.value;
@@ -257,8 +273,16 @@ export function ListDetailView({ initialList = null }: ListDetailViewProps) {
         );
     }
 
-    if (!listDetail) {
-        return <div>{t("listDetail.notFound")}</div>;
+    if (!listDetail || accessDenied) {
+        return (
+            <div className="mx-auto flex max-w-2xl flex-col items-center gap-3 p-10 text-center">
+                <h1 className="text-2xl font-bold">{accessDenied ? t("listDetail.deniedTitle") : t("listDetail.notFound")}</h1>
+                {accessDenied ? <p className="text-sm text-muted-foreground">{t("listDetail.deniedDescription")}</p> : null}
+                <Button asChild variant="outline" className="mt-2 cursor-pointer">
+                    <Link href={localizeHref("/lists")}>{t("listDetail.backToLists")}</Link>
+                </Button>
+            </div>
+        );
     }
 
     const isFormPending = updateListMutation.isPending;
