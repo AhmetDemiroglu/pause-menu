@@ -10,6 +10,7 @@ import { Avatar } from '@/src/components/common/Avatar';
 import { useConfirm } from '@/src/components/common/ConfirmDialog';
 import { useToast } from '@/src/components/common/Toast';
 import { PostImageGrid } from '@/src/components/posts/PostImageGrid';
+import { PostVideo } from '@/src/components/posts/PostVideo';
 import { PostPollView } from '@/src/components/posts/PostPollView';
 import { PostText } from '@/src/components/posts/PostText';
 import { ReportActionSheet } from '@/src/components/reports/ReportActionSheet';
@@ -232,6 +233,9 @@ export function PostCard({ post, variant = 'feed', onDeleted }: PostCardProps) {
             ) : null}
           </View>
 
+          {/* Video gonderisinde metin videonun ALTINDA durur; gorsel gonderilerinde uste yazilir. */}
+          {subject.video ? <PostVideo video={subject.video} /> : null}
+
           <Pressable onPress={openDetail} disabled={variant === 'detail'}>
             {subject.content ? (
               <PostText
@@ -244,7 +248,8 @@ export function PostCard({ post, variant = 'feed', onDeleted }: PostCardProps) {
               />
             ) : null}
 
-            <PostImageGrid images={subject.images} />
+            {/* Video gonderisinde images yalniz kapagi tasir (eski surumler icin), cizilmez. */}
+            {subject.video ? null : <PostImageGrid images={subject.images} />}
           </Pressable>
 
           {subject.poll ? (

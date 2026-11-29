@@ -18,6 +18,7 @@ import { useScrollToTop } from '@react-navigation/native';
 import { SegmentedTabs } from '@/src/components/common/SegmentedTabs';
 import { HomePanProvider } from '@/src/components/home/HorizontalScrollGuard';
 import { Spacing, Springs } from '@/src/constants/theme';
+import { PINNED_TABS_HEIGHT, VideoInsetProvider } from '@/src/contexts/video-inset-context';
 import { SIDEBAR_WIDTH, useShell } from '@/src/contexts/shell-context';
 import { useTheme } from '@/src/hooks/use-theme';
 import * as haptics from '@/src/utils/haptics';
@@ -381,7 +382,9 @@ export function SwipeTabsScroll<K extends string>({
               >
                 <SegmentedTabs<K> tabs={tabs} activeKey={activeKey} onChange={onChange} progress={pillProgress} />
               </View>
-              <Animated.View style={contentSlideStyle}>{children}</Animated.View>
+              <VideoInsetProvider value={PINNED_TABS_HEIGHT}>
+                <Animated.View style={contentSlideStyle}>{children}</Animated.View>
+              </VideoInsetProvider>
             </Animated.ScrollView>
           </Animated.View>
         </GestureDetector>

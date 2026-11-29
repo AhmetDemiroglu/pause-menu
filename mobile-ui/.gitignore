@@ -53,3 +53,6 @@ ios/**/*.xcuserstate
 ios/**/xcuserdata/
 ios/**/*.ipa
 ios/**/*.dSYM/
+
+# Yerel Expo modulleri: yalniz derleme ciktisi disarida
+modules/*/android/build/

@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.pausemenu'
+version = '1.0.0'
+
+android {
+  namespace "app.pausemenu.postvideo"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Must match the media3 version of expo-video (node_modules/expo-video/android/build.gradle):
+  // media3 artifacts of different versions cannot be mixed in one app.
+  def androidxMedia3Version = "1.8.0"
+  implementation "androidx.media3:media3-transformer:${androidxMedia3Version}"
+  implementation "androidx.media3:media3-effect:${androidxMedia3Version}"
+  implementation "androidx.media3:media3-common:${androidxMedia3Version}"
+  implementation "androidx.media3:media3-muxer:${androidxMedia3Version}"
+}

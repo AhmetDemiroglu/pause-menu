@@ -7,6 +7,7 @@ export const StorageKeys = {
   session: 'pm-session',
   locale: 'pm-locale',
   theme: 'pm-theme',
+  videoSound: 'pm-video-sound',
 } as const;
 
 /**

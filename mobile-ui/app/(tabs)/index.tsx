@@ -24,6 +24,7 @@ import { StatsBar } from '@/src/components/home/StatsBar';
 import { BentoGrid } from '@/src/components/home/BentoGrid';
 import { PeopleYouMayKnow } from '@/src/components/home/PeopleYouMayKnow';
 import { TabbedActivityFeed } from '@/src/components/home/TabbedActivityFeed';
+import { PINNED_TABS_HEIGHT, VideoInsetProvider } from '@/src/contexts/video-inset-context';
 
 function HomeSkeleton() {
   const { colors } = useTheme();
@@ -164,12 +165,15 @@ export default function HomeScreen() {
     <View style={[styles.safe, { backgroundColor: colors.background }]}>
       <AppTopBar showLogo />
       {isAuthenticated ? (
-        <TabbedActivityFeed
-          header={topSections}
-          onRefreshHome={handleRefreshHome}
-          refreshingHome={isRefetching}
-          contentPaddingBottom={tabBarHeight + Spacing.md}
-        />
+        // Akis kartlari tepeye geldiginde sekme bar'i yapisiktir: altinda kalan video oynamaya baslamaz.
+        <VideoInsetProvider value={PINNED_TABS_HEIGHT}>
+          <TabbedActivityFeed
+            header={topSections}
+            onRefreshHome={handleRefreshHome}
+            refreshingHome={isRefetching}
+            contentPaddingBottom={tabBarHeight + Spacing.md}
+          />
+        </VideoInsetProvider>
       ) : (
         <ScrollView
           style={styles.scroll}

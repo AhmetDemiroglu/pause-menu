@@ -19,6 +19,7 @@ import { Button } from '@/src/components/common/Button';
 import { useToast } from '@/src/components/common/Toast';
 import { PollEditor, type PollDraft } from '@/src/components/posts/PollEditor';
 import { BorderRadius, FontSize, Spacing } from '@/src/constants/theme';
+import { useVideoAttachment, VideoAttachmentCard } from '@/src/components/posts/VideoAttachment';
 import { useAuth } from '@/src/hooks/use-auth';
 import { useDebounce } from '@/src/hooks/use-debounce';
 import { useLocale } from '@/src/hooks/use-locale';
@@ -94,6 +95,7 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [uploading, setUploading] = useState(false);
   const [poll, setPoll] = useState<PollDraft | null>(null);
+  const video = useVideoAttachment();
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
 
   const debouncedQuery = useDebounce(mentionQuery, 250);
@@ -113,7 +115,10 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
   const isOverLimit = length > POST_MAX_LENGTH;
   const hasPoll = poll !== null && poll.options.filter((o) => o.trim()).length >= POLL_MIN_OPTIONS;
   const canSubmit =
-    isAuthenticated && !isOverLimit && (value.trim().length > 0 || images.length > 0 || hasPoll);
+    isAuthenticated &&
+    !isOverLimit &&
+    !video.busy &&
+    (value.trim().length > 0 || images.length > 0 || hasPoll || video.videoId !== null);
 
   const colorFor = (type: MentionTargetType) => {
     if (type === MentionTargetType.Game) return colors.mentionGame;
@@ -163,6 +168,7 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
       createPost({
         content: value.trim().length > 0 ? toTokenizedContent(value, picked) : null,
         imageUrls: images.map((i) => i.url),
+        videoId: video.videoId,
         poll: hasPoll
           ? {
               options: poll!.options.map((o) => o.trim()).filter(Boolean),
@@ -177,6 +183,7 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
       setPicked([]);
       setImages([]);
       setPoll(null);
+      video.consume();
       showToast('success', parentPostId ? messages.posts.replySent : messages.posts.created);
 
       // Profildeki gonderi listesi react-query'de: yeni gonderi orada da gorunsun.
@@ -342,12 +349,14 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
             </View>
           ) : null}
 
+          <VideoAttachmentCard attachment={video} />
+
           {poll ? <PollEditor draft={poll} onChange={setPoll} onRemove={() => setPoll(null)} /> : null}
 
           <View style={styles.toolbar}>
             <Pressable
               onPress={pickImages}
-              disabled={images.length >= POST_MAX_IMAGES || poll !== null || uploading}
+              disabled={images.length >= POST_MAX_IMAGES || poll !== null || video.draft !== null || uploading}
               style={styles.toolButton}
               hitSlop={6}
             >
@@ -357,21 +366,45 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
                 <Ionicons
                   name="image-outline"
                   size={20}
-                  color={images.length >= POST_MAX_IMAGES || poll !== null ? colors.textMuted : colors.primary}
+                  color={
+                    images.length >= POST_MAX_IMAGES || poll !== null || video.draft !== null
+                      ? colors.textMuted
+                      : colors.primary
+                  }
                 />
               )}
             </Pressable>
 
+            {video.enabled ? (
+              <Pressable
+                onPress={() => void video.pick()}
+                disabled={images.length > 0 || poll !== null || video.draft !== null || uploading}
+                style={styles.toolButton}
+                hitSlop={6}
+                accessibilityLabel={messages.posts.video.add}
+              >
+                <Ionicons
+                  name="videocam-outline"
+                  size={21}
+                  color={
+                    images.length > 0 || poll !== null || video.draft !== null ? colors.textMuted : colors.primary
+                  }
+                />
+              </Pressable>
+            ) : null}
+
             <Pressable
               onPress={() => setPoll({ options: ['', ''], durationDays: 1 })}
-              disabled={poll !== null || images.length > 0}
+              disabled={poll !== null || images.length > 0 || video.draft !== null}
               style={styles.toolButton}
               hitSlop={6}
             >
               <Ionicons
                 name="stats-chart-outline"
                 size={19}
-                color={poll !== null || images.length > 0 ? colors.textMuted : colors.primary}
+                color={
+                  poll !== null || images.length > 0 || video.draft !== null ? colors.textMuted : colors.primary
+                }
               />
             </Pressable>
 

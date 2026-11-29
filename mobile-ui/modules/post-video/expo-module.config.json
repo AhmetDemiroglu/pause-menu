@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["PostVideoModule"]
+  },
+  "android": {
+    "modules": ["app.pausemenu.postvideo.PostVideoModule"]
+  }
+}

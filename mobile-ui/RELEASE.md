@@ -21,7 +21,8 @@ Store copy, keywords and review notes: [STORE_LISTING.md](STORE_LISTING.md).
 2. Version bumped with `npm run bump` (see [BUILD.md](BUILD.md)); iOS build number and Android
    versionCode are both higher than the last uploaded build.
 3. No unused permissions in `Info.plist`, `AndroidManifest.xml` or `app.json`.
-   Current set: camera and photo library (profile picture), Face ID (secure session),
+   Current set: camera (profile picture), photo library (profile picture, post images and videos),
+   Face ID (secure session),
    notifications. Android removes `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW`.
 
 ## iOS (App Store Connect)

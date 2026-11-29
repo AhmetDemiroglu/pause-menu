@@ -65,7 +65,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Allow Pause Menu to use Face ID to keep your account securely signed in.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Allow Pause Menu to access your photos for profile picture upload.</string>
+	<string>Allow Pause Menu to access your photos and videos so you can choose a profile picture or share them in your posts.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).expo.index_route</string>

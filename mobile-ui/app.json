@@ -72,7 +72,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Pause Menu to access your photos for profile picture upload.",
+          "photosPermission": "Allow Pause Menu to access your photos and videos so you can choose a profile picture or share them in your posts.",
           "cameraPermission": "Allow Pause Menu to access your camera for profile picture upload.",
           "microphonePermission": false
         }
