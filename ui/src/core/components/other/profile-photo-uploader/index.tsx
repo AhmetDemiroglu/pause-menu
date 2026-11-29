@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar
 import { Upload } from "lucide-react";
 import { Slider } from "@/core/components/ui/slider";
 import { getImageUrl } from "@/core/lib/get-image-url";
+import { useI18n } from "@/core/contexts/locale-context";
 import { useAuth } from "@core/hooks/use-auth";
 
 interface ProfilePhotoUploaderProps {
@@ -23,6 +24,7 @@ interface ProfilePhotoUploaderProps {
 }
 
 export function ProfilePhotoUploader({ isOpen, onClose, currentImageUrl, username }: ProfilePhotoUploaderProps) {
+    const t = useI18n();
     const queryClient = useQueryClient();
     const { updateUser } = useAuth();
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -41,14 +43,14 @@ export function ProfilePhotoUploader({ isOpen, onClose, currentImageUrl, usernam
     const { mutate, isPending } = useMutation({
         mutationFn: uploadProfilePhoto,
         onSuccess: (data) => {
-            toast.success("Profil fotoğrafı başarıyla güncellendi!");
+            toast.success(t("profile.photo.success"));
             queryClient.invalidateQueries({ queryKey: ["my-profile"] });
             queryClient.invalidateQueries({ queryKey: ["profile"] });
             updateUser({ profileImageUrl: data.profileImageUrl });
             resetAndClose();
         },
         onError: (error) => {
-            toast.error("Fotoğraf yüklenirken bir hata oluştu.", { description: error.message });
+            toast.error(t("profile.photo.error"), { description: error.message });
         },
     });
 
@@ -103,7 +105,7 @@ export function ProfilePhotoUploader({ isOpen, onClose, currentImageUrl, usernam
         >
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Profil Fotoğrafını Güncelle</DialogTitle>
+                    <DialogTitle>{t("profile.photo.title")}</DialogTitle>
                 </DialogHeader>
 
                 <div className="flex flex-col items-center gap-4 py-4">
@@ -126,19 +128,19 @@ export function ProfilePhotoUploader({ isOpen, onClose, currentImageUrl, usernam
                     {!imageSrc && (
                         <Button variant="outline" onClick={handleFileSelectClick} className="cursor-pointer">
                             <Upload className="mr-2 h-4 w-4" />
-                            {croppedFile ? "Değiştir" : "Yeni Fotoğraf Seç"}
+                            {croppedFile ? t("profile.photo.change") : t("profile.photo.choose")}
                         </Button>
                     )}
 
-                    {imageSrc && <Button onClick={showCroppedImage}>Kırp ve Önizle</Button>}
+                    {imageSrc && <Button className="cursor-pointer" onClick={showCroppedImage}>{t("profile.photo.crop")}</Button>}
                 </div>
 
                 <DialogFooter>
                     <Button variant="ghost" onClick={resetAndClose} className="cursor-pointer">
-                        İptal
+                        {t("common.cancel")}
                     </Button>
                     <Button onClick={handleUpload} disabled={!croppedFile || isPending} className="cursor-pointer">
-                        {isPending ? "Yükleniyor..." : "Kaydet"}
+                        {isPending ? t("profile.photo.uploading") : t("common.save")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

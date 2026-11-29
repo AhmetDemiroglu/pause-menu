@@ -5,177 +5,132 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Mail } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/core/components/ui/button";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/core/components/ui/form";
-import { Input } from "@/core/components/ui/input";
-import { Textarea } from "@/core/components/ui/textarea";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card";
-import { Switch } from "@/core/components/ui/switch";
-import { DatePicker } from "@/core/components/ui/date-picker";
-import { PrivacySettingsForm } from "@/core/components/other/privacy-settings-form";
-import { useI18n } from "@/core/contexts/locale-context";
-import { Profile } from "@/models/profile/profile.model";
+
 import { updateMyProfile } from "@/api/profile/profile.api";
+import { birthDateFromServer, birthDateToServer } from "@/core/components/other/settings/sections";
+import { Button } from "@/core/components/ui/button";
+import { DatePicker } from "@/core/components/ui/date-picker";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/core/components/ui/form";
+import { Input } from "@/core/components/ui/input";
+import { Switch } from "@/core/components/ui/switch";
+import { Textarea } from "@/core/components/ui/textarea";
+import { useI18n } from "@/core/contexts/locale-context";
+import type { Profile } from "@/models/profile/profile.model";
 
 interface ProfileEditFormProps {
     initialData: Profile;
-    onSave: () => void;
+    /** Hangi alanlar cizilir. Istek her zaman TUM alanlari tasir: sunucu gonderilmeyeni siler. */
+    section: "profile" | "contact";
+    onDirtyChange?: (dirty: boolean) => void;
 }
 
-export function ProfileEditForm({ initialData, onSave }: ProfileEditFormProps) {
+const formSchema = z.object({
+    firstName: z.string().nullable(),
+    lastName: z.string().nullable(),
+    bio: z.string().nullable(),
+    isEmailPublic: z.boolean(),
+    isPhoneNumberPublic: z.boolean(),
+    isDateOfBirthPublic: z.boolean(),
+    phoneNumber: z.string().nullable(),
+    dateOfBirth: z.date().nullable(),
+    status: z.string().nullable(),
+    profileImageUrl: z.string().nullable(),
+});
+
+type FormData = z.infer<typeof formSchema>;
+
+const toFormData = (profile: Profile): FormData => ({
+    firstName: profile.firstName || "",
+    lastName: profile.lastName || "",
+    bio: profile.bio || "",
+    isEmailPublic: !!profile.isEmailPublic,
+    isPhoneNumberPublic: !!profile.isPhoneNumberPublic,
+    isDateOfBirthPublic: !!profile.isDateOfBirthPublic,
+    phoneNumber: profile.phoneNumber || "",
+    dateOfBirth: birthDateFromServer(profile.dateOfBirth),
+    status: profile.status || "",
+    profileImageUrl: profile.profileImageUrl || null,
+});
+
+export function ProfileEditForm({ initialData, section, onDirtyChange }: ProfileEditFormProps) {
     const t = useI18n();
     const queryClient = useQueryClient();
 
-    const formSchema = z.object({
-        firstName: z.string().nullable(),
-        lastName: z.string().nullable(),
-        bio: z.string().nullable(),
-        isEmailPublic: z.boolean(),
-        isPhoneNumberPublic: z.boolean(),
-        isDateOfBirthPublic: z.boolean(),
-        phoneNumber: z.string().nullable(),
-        dateOfBirth: z.date().nullable(),
-        status: z.string().nullable(),
-        profileImageUrl: z.string().nullable(),
-    });
-
-    type FormData = z.infer<typeof formSchema>;
-
-    const form = useForm<FormData>({
-        resolver: zodResolver(formSchema),
-        defaultValues: {
-            firstName: initialData.firstName || "",
-            lastName: initialData.lastName || "",
-            bio: initialData.bio || "",
-            isEmailPublic: initialData.isEmailPublic ?? false,
-            isPhoneNumberPublic: initialData.isPhoneNumberPublic ?? false,
-            isDateOfBirthPublic: initialData.isDateOfBirthPublic ?? false,
-            phoneNumber: initialData.phoneNumber || "",
-            dateOfBirth: initialData.dateOfBirth ? new Date(initialData.dateOfBirth) : null,
-            status: initialData.status || "",
-            profileImageUrl: initialData.profileImageUrl || null,
-        },
-    });
+    const form = useForm<FormData>({ resolver: zodResolver(formSchema), defaultValues: toFormData(initialData) });
+    const { isDirty } = form.formState;
 
     const { mutate, isPending } = useMutation({
+        meta: { suppressGlobalToast: true },
         mutationFn: updateMyProfile,
-        onSuccess: () => {
+        onSuccess: (_result, values) => {
             toast.success(t("profile.editForm.success"));
+            form.reset({ ...form.getValues(), dateOfBirth: birthDateFromServer(values.dateOfBirth) });
             queryClient.invalidateQueries({ queryKey: ["my-profile"] });
-            onSave();
+            queryClient.invalidateQueries({ queryKey: ["profile"] });
         },
         onError: (error) => {
-            toast.error(t("profile.editForm.error"), {
-                description: error.message,
-            });
+            toast.error(t("profile.editForm.error"), { description: error.message });
         },
     });
 
+    // Yazilmakta olan metin arka plan tazelemesinde silinmesin: yalniz dokunulmamis alanlar guncellenir.
     useEffect(() => {
-        form.reset({
-            firstName: initialData.firstName || "",
-            lastName: initialData.lastName || "",
-            bio: initialData.bio || "",
-            isEmailPublic: !!initialData.isEmailPublic,
-            isPhoneNumberPublic: !!initialData.isPhoneNumberPublic,
-            isDateOfBirthPublic: !!initialData.isDateOfBirthPublic,
-            phoneNumber: initialData.phoneNumber || "",
-            dateOfBirth: initialData.dateOfBirth ? new Date(initialData.dateOfBirth) : null,
-            status: initialData.status || "",
-            profileImageUrl: initialData.profileImageUrl || null,
-        });
+        form.reset(toFormData(initialData), { keepDirtyValues: true });
     }, [initialData, form]);
 
-    function onSubmit(values: FormData) {
-        const { dateOfBirth } = values;
-        const correctedValues = { ...values };
+    useEffect(() => {
+        onDirtyChange?.(isDirty);
+    }, [isDirty, onDirtyChange]);
 
-        if (dateOfBirth) {
-            const userTimezoneOffset = dateOfBirth.getTimezoneOffset() * 60000;
-            const correctedDate = new Date(dateOfBirth.getTime() - userTimezoneOffset);
-            correctedValues.dateOfBirth = correctedDate;
-        }
+    const visibilityRow = (name: "isDateOfBirthPublic" | "isPhoneNumberPublic" | "isEmailPublic", label: string, description: string) => (
+        <FormField
+            control={form.control}
+            name={name}
+            render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between gap-4 rounded-lg border px-4 py-3">
+                    <div className="space-y-0.5">
+                        <FormLabel className="cursor-pointer">{label}</FormLabel>
+                        <FormDescription className="text-xs">{description}</FormDescription>
+                    </div>
+                    <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} className="cursor-pointer" />
+                    </FormControl>
+                </FormItem>
+            )}
+        />
+    );
 
-        mutate(correctedValues);
-    }
+    const textField = (name: "firstName" | "lastName" | "status" | "phoneNumber", label: string, placeholder: string) => (
+        <FormField
+            control={form.control}
+            name={name}
+            render={({ field }) => (
+                <FormItem>
+                    <FormLabel>{label}</FormLabel>
+                    <FormControl>
+                        <Input placeholder={placeholder} {...field} value={field.value ?? ""} />
+                    </FormControl>
+                    <FormMessage />
+                </FormItem>
+            )}
+        />
+    );
 
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t("profile.editForm.title")}</CardTitle>
-                <CardDescription>{t("profile.editForm.description")}</CardDescription>
-            </CardHeader>
-            <CardContent className="p-4 md:p-6">
-                <Form {...form}>
-                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                        <FormField
-                            control={form.control}
-                            name="firstName"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>{t("profile.editForm.firstName")}</FormLabel>
-                                    <FormControl>
-                                        <Input placeholder={t("profile.editForm.firstNamePlaceholder")} {...field} value={field.value ?? ""} />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="lastName"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>{t("profile.editForm.lastName")}</FormLabel>
-                                    <FormControl>
-                                        <Input placeholder={t("profile.editForm.lastNamePlaceholder")} {...field} value={field.value ?? ""} />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="status"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>{t("profile.editForm.status")}</FormLabel>
-                                    <FormControl>
-                                        <Input placeholder={t("profile.editForm.statusPlaceholder")} {...field} value={field.value ?? ""} />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="dateOfBirth"
-                            render={({ field }) => (
-                                <FormItem className="flex flex-col">
-                                    <FormLabel>{t("profile.editForm.dateOfBirth")}</FormLabel>
-                                    <FormControl>
-                                        <DatePicker date={field.value} onDateChange={field.onChange} />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="isDateOfBirthPublic"
-                            render={({ field }) => (
-                                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                                    <div className="space-y-0.5">
-                                        <FormLabel>{t("profile.editForm.showDateOfBirth")}</FormLabel>
-                                        <FormDescription>{t("profile.editForm.showDateOfBirthDescription")}</FormDescription>
-                                    </div>
-                                    <FormControl>
-                                        <Switch checked={field.value} onCheckedChange={field.onChange} className="cursor-pointer" />
-                                    </FormControl>
-                                </FormItem>
-                            )}
-                        />
+        <Form {...form}>
+            <form
+                onSubmit={form.handleSubmit((values) => mutate({ ...values, dateOfBirth: birthDateToServer(values.dateOfBirth) }))}
+                className="max-w-4xl space-y-6"
+            >
+                {section === "profile" ? (
+                    <>
+                        <div className="grid gap-6 sm:grid-cols-2">
+                            {textField("firstName", t("profile.editForm.firstName"), t("profile.editForm.firstNamePlaceholder"))}
+                            {textField("lastName", t("profile.editForm.lastName"), t("profile.editForm.lastNamePlaceholder"))}
+                        </div>
+                        {textField("status", t("profile.editForm.status"), t("profile.editForm.statusPlaceholder"))}
                         <FormField
                             control={form.control}
                             name="bio"
@@ -183,63 +138,66 @@ export function ProfileEditForm({ initialData, onSave }: ProfileEditFormProps) {
                                 <FormItem>
                                     <FormLabel>{t("profile.editForm.bio")}</FormLabel>
                                     <FormControl>
-                                        <Textarea placeholder={t("profile.editForm.bioPlaceholder")} className="resize-none" {...field} value={field.value ?? ""} />
+                                        <Textarea placeholder={t("profile.editForm.bioPlaceholder")} className="min-h-28 resize-none" {...field} value={field.value ?? ""} />
                                     </FormControl>
                                     <FormMessage />
                                 </FormItem>
                             )}
                         />
-                        <FormField
-                            control={form.control}
-                            name="phoneNumber"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>{t("profile.editForm.phoneNumber")}</FormLabel>
-                                    <FormControl>
-                                        <Input placeholder={t("profile.editForm.phoneNumberPlaceholder")} {...field} value={field.value ?? ""} />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="isPhoneNumberPublic"
-                            render={({ field }) => (
-                                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                                    <div className="space-y-0.5">
-                                        <FormLabel>{t("profile.editForm.showPhoneNumber")}</FormLabel>
-                                        <FormDescription>{t("profile.editForm.showPhoneNumberDescription")}</FormDescription>
-                                    </div>
-                                    <FormControl>
-                                        <Switch checked={field.value} onCheckedChange={field.onChange} className="cursor-pointer" />
-                                    </FormControl>
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="isEmailPublic"
-                            render={({ field }) => (
-                                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                                    <div className="space-y-0.5">
-                                        <FormLabel>{t("profile.editForm.showEmail")}</FormLabel>
-                                        <FormDescription>{t("profile.editForm.showEmailDescription")}</FormDescription>
-                                    </div>
-                                    <FormControl>
-                                        <Switch checked={field.value} onCheckedChange={field.onChange} className="cursor-pointer" />
-                                    </FormControl>
-                                </FormItem>
-                            )}
-                        />
-                        <PrivacySettingsForm initialData={initialData} />
+                        <div className="grid items-end gap-6 sm:grid-cols-2">
+                            <FormField
+                                control={form.control}
+                                name="dateOfBirth"
+                                render={({ field }) => (
+                                    <FormItem className="flex flex-col">
+                                        <FormLabel>{t("profile.editForm.dateOfBirth")}</FormLabel>
+                                        <FormControl>
+                                            <DatePicker
+                                                date={field.value}
+                                                onDateChange={(date) => field.onChange(date ?? null)}
+                                                placeholder={t("settings.pickDate")}
+                                                className="w-full"
+                                            />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
+                        {visibilityRow("isDateOfBirthPublic", t("profile.editForm.showDateOfBirth"), t("profile.editForm.showDateOfBirthDescription"))}
+                    </>
+                ) : (
+                    <>
+                        <div className="space-y-3">
+                            <div className="space-y-2">
+                                <p className="text-sm font-medium">{t("profilePage.email")}</p>
+                                <div className="flex items-center gap-3 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                                    <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                                    <span className="min-w-0 truncate">{initialData.email}</span>
+                                </div>
+                                <p className="text-xs text-muted-foreground">{t("settings.emailReadOnly")}</p>
+                            </div>
+                            {visibilityRow("isEmailPublic", t("profile.editForm.showEmail"), t("profile.editForm.showEmailDescription"))}
+                        </div>
+                        <div className="space-y-3">
+                            {textField("phoneNumber", t("profile.editForm.phoneNumber"), t("profile.editForm.phoneNumberPlaceholder"))}
+                            {visibilityRow("isPhoneNumberPublic", t("profile.editForm.showPhoneNumber"), t("profile.editForm.showPhoneNumberDescription"))}
+                        </div>
+                    </>
+                )}
 
-                        <Button className="cursor-pointer" type="submit" disabled={isPending}>
-                            {isPending ? t("profile.editForm.saving") : t("profile.editForm.save")}
-                        </Button>
-                    </form>
-                </Form>
-            </CardContent>
-        </Card>
+                <div className="flex flex-wrap items-center gap-3 border-t pt-5">
+                    <Button className="cursor-pointer" type="submit" disabled={isPending || !isDirty}>
+                        {isPending ? t("profile.editForm.saving") : t("profile.editForm.save")}
+                    </Button>
+                    <Button className="cursor-pointer" type="button" variant="ghost" disabled={isPending || !isDirty} onClick={() => form.reset(toFormData(initialData))}>
+                        {t("settings.discard")}
+                    </Button>
+                    <span className="text-xs text-muted-foreground" aria-live="polite">
+                        {isDirty ? t("settings.unsavedHint") : null}
+                    </span>
+                </div>
+            </form>
+        </Form>
     );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getMessagePartner, getMessageThread, sendMessage } from "@/api/messages/messages.api";
@@ -19,6 +20,7 @@ import { Send, AlertTriangle, Loader, MessageSquare } from "lucide-react";
 import { UnauthorizedAccess } from "@core/components/other/unauthorized-access";
 import { AxiosError } from "axios";
 import { useI18n } from "@/core/contexts/locale-context";
+import { useLocalizedHref } from "@/core/hooks/use-localized-href";
 import { useSignalR } from "@/core/contexts/signalr-context";
 import { isAiConsentDeclined } from "@/core/lib/ai-consent-bridge";
 
@@ -27,6 +29,7 @@ export default function MessageThreadPage() {
     const username = params.username as string;
     const { user } = useAuth();
     const t = useI18n();
+    const localizeHref = useLocalizedHref();
     const queryClient = useQueryClient();
     const { connection, connectionStatus, joinConversation, leaveConversation } = useSignalR();
 
@@ -289,7 +292,11 @@ export default function MessageThreadPage() {
                 <div className="shrink-0 border-t border-border/40 px-4 pt-3">
                     <p className="mb-2 text-[11px] text-muted-foreground">{t("ai.aboutAgent")}</p>
                     {aiBlockReason ? <AiInteractionSetting variant="compact" /> : null}
-                    {botMessagesOff ? <p className="mb-2 text-xs font-medium">{t("ai.messagesOffNote")}</p> : null}
+                    {botMessagesOff ? (
+                        <Link href={`${localizeHref("/profile")}?section=ai`} className="mb-2 block text-xs font-medium underline-offset-2 hover:underline">
+                            {t("ai.messagesOffNote")}
+                        </Link>
+                    ) : null}
                 </div>
             ) : null}
 

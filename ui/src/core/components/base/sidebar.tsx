@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
     Bot,
     CalendarDays,
+    CircleUserRound,
     Crown,
     FileText,
     Gamepad2,
@@ -129,6 +130,8 @@ function SidebarInner({ isMobile }: { isMobile: boolean }) {
         return normalizedPathname.startsWith(href);
     };
 
+    const profileHref = `/profiles/${user?.username ?? ""}`;
+
     const onLinkClick = () => {
         if (isMobile) setMobileOpen(false);
     };
@@ -161,10 +164,23 @@ function SidebarInner({ isMobile }: { isMobile: boolean }) {
             ) : null}
 
             {/* ── Main Navigation ────────────────────────────────────────── */}
-            <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
+            <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-3 [@media(max-height:720px)]:space-y-0.5 [@media(max-height:720px)]:py-2">
                 {mainNavItems.map((item) => (
                     <NavItem key={item.href} href={localizeHref(item.href)} label={item.label} icon={item.icon} active={isActive(item.href)} collapsed={collapsed} onClick={onLinkClick} />
                 ))}
+
+                {/* Profil: gezinme satiri ama marka tonunda; Gonderi Yayinla'dan bir kademe sakin. */}
+                {isAuthenticated && user ? (
+                    <NavItem
+                        href={localizeHref(profileHref)}
+                        label={t("nav.profile")}
+                        icon={CircleUserRound}
+                        active={isActive(profileHref)}
+                        collapsed={collapsed}
+                        tone="brand"
+                        onClick={onLinkClick}
+                    />
+                ) : null}
 
                 {/* Messages with badge (mobile only - desktop uses the popover below) */}
                 {isAuthenticated && isMobile && (
@@ -237,20 +253,22 @@ function SidebarInner({ isMobile }: { isMobile: boolean }) {
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <button
-                                    className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 transition-colors hover:bg-accent ${collapsed ? "justify-center" : ""}`}
+                                    aria-label={t("nav.accountMenu")}
+                                    className={`group relative flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 transition-colors hover:bg-accent data-[state=open]:bg-accent ${collapsed ? "justify-center" : ""}`}
                                 >
                                     <Avatar className={collapsed ? "h-9 w-9" : "h-8 w-8"}>
                                         <AvatarImage src={getImageUrl(profile?.profileImageUrl)} alt={user.username} />
                                         <AvatarFallback>{user.username.charAt(0).toUpperCase()}</AvatarFallback>
                                     </Avatar>
                                     {!collapsed && (
-                                        <div className="sidebar-label min-w-0 text-left">
+                                        <div className="sidebar-label min-w-0 flex-1 text-left">
                                             {profile?.firstName || profile?.lastName ? (
                                                 <p className="truncate text-sm font-medium leading-tight">{[profile.firstName, profile.lastName].filter(Boolean).join(" ")}</p>
                                             ) : null}
                                             <p className="truncate text-xs leading-tight text-muted-foreground">@{user.username}</p>
                                         </div>
                                     )}
+                                    <AccountDots collapsed={collapsed} />
                                 </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent className="w-56" side={isMobile ? "top" : "right"} align={isMobile ? "end" : "start"}>
@@ -374,6 +392,28 @@ function SidebarInner({ isMobile }: { isMobile: boolean }) {
     );
 }
 
+// ─── Account Dots ─────────────────────────────────────────────────────────────
+/**
+ * Hesap kartinin tiklanabilir oldugunu soyleyen uc nokta. Uzerine gelince ya da menu acikken marka
+ * renklerine doner ve sirayla ziplar. Dar kenar cubugunda avatarin kosesinde rozet olarak durur:
+ * mutlak konumda oldugu icin satir yuksekligini degistirmez.
+ */
+function AccountDots({ collapsed }: { collapsed: boolean }) {
+    const dots = (
+        <span className="account-dots flex items-center gap-[3px]" aria-hidden>
+            <i />
+            <i />
+            <i />
+        </span>
+    );
+    if (!collapsed) return <span className="sidebar-label flex size-7 shrink-0 items-center justify-center rounded-full">{dots}</span>;
+    return (
+        <span className="absolute right-0.5 bottom-0.5 flex h-4 items-center rounded-full border border-border bg-background px-1 [--account-dot:3px]">
+            {dots}
+        </span>
+    );
+}
+
 // ─── NavItem Component ────────────────────────────────────────────────────────
 interface NavItemProps {
     href: string;
@@ -382,22 +422,36 @@ interface NavItemProps {
     active: boolean;
     collapsed: boolean;
     badge?: number;
+    /** "brand": marka tonlu zemin ve ikon (Profil satiri). */
+    tone?: "brand";
     onClick?: () => void;
 }
 
-function NavItem({ href, label, icon: Icon, active, collapsed, badge, onClick }: NavItemProps) {
+const NAV_TONES = {
+    default: {
+        active: "bg-accent text-accent-foreground",
+        idle: "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+    },
+    brand: {
+        active: "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/35",
+        idle: "bg-primary/[0.07] text-foreground ring-1 ring-inset ring-primary/20 hover:bg-primary/[0.13] hover:ring-primary/35",
+    },
+} as const;
+
+function NavItem({ href, label, icon: Icon, active, collapsed, badge, tone, onClick }: NavItemProps) {
+    const colors = NAV_TONES[tone ?? "default"];
     const item = (
         <Link
             href={href}
             onClick={onClick}
-            className={`group relative flex items-center rounded-lg transition-colors ${
-                collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
-            } ${active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"}`}
+            className={`group relative flex items-center rounded-lg py-2.5 transition-colors [@media(max-height:720px)]:py-2 ${
+                collapsed ? "justify-center px-2" : "gap-3 px-3"
+            } ${active ? colors.active : colors.idle}`}
         >
             {/* Active indicator bar */}
             {active && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />}
 
-            <Icon className={`h-[1.15rem] w-[1.15rem] shrink-0 ${active ? "text-foreground" : ""}`} />
+            <Icon className={`h-[1.15rem] w-[1.15rem] shrink-0 ${tone === "brand" ? "text-primary" : active ? "text-foreground" : ""}`} />
 
             {!collapsed && <span className="sidebar-label truncate text-sm font-medium">{label}</span>}
 

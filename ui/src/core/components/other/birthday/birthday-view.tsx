@@ -81,7 +81,7 @@ export function BirthdayView() {
                             <p className="max-w-sm text-sm text-muted-foreground">{notFound ? t("birthdayPage.emptyDescription") : t("birthdayPage.errorDescription")}</p>
                             {notFound && (
                                 <Button asChild>
-                                    <Link href={localizeHref("/profile")}>{t("birthdayPage.emptyAction")}</Link>
+                                    <Link href={`${localizeHref("/profile")}?section=profile`}>{t("birthdayPage.emptyAction")}</Link>
                                 </Button>
                             )}
                         </CardContent>
