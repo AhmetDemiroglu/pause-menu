@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,6 +8,7 @@ import Animated, {
   Easing,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
   type SharedValue,
@@ -30,7 +31,10 @@ const FAILSAFE_MS = 5000;
 
 type Box = { width: number; height: number };
 
-/** Native acilis ekranindaki cubuklarin olcusu (brand/logo/svg/splash-legacy.svg ve splash.svg). */
+/**
+ * Native acilis ekranindaki cubuklarin olcusu (brand/logo/svg/splash-legacy.svg ve splash.svg).
+ * iOS: SplashScreen.storyboard gorseli tam ekran aspectFit. Android: sistem 288dp'lik ikonu ortalar.
+ */
 function nativeBars({ width, height }: Box) {
   if (Platform.OS === 'ios') {
     const s = Math.min(width / 719, height / 579);
@@ -80,6 +84,8 @@ function Bar({ side, box, unit, colors, locations, enter, exit }: BarProps) {
   const from = nativeBars(box);
   const to = { w: LOGO.barWidth * unit, h: LOGO.height * unit, gap: LOGO.barGap * unit, r: LOGO.barRadius * unit };
 
+  // Kutu native olcude durur, hareketin tamami donusumdur: acilis sirasinda altta uygulama kuruluyor,
+  // genislik/yukseklik animasyonu her karede yerlesim hesabi isteyip takilirdi.
   const style = useAnimatedStyle(() => {
     const t = enter.value * ENTER_MS;
     const x = exit.value * EXIT_MS;
@@ -89,25 +95,31 @@ function Bar({ side, box, unit, colors, locations, enter, exit }: BarProps) {
 
     const w = from.w + (to.w - from.w) * shape;
     const baseH = from.h + (to.h - from.h) * shape;
-    const gapMerged = from.gap + (-w - from.gap) * merge;
-    const gap = t < 380 ? gapMerged : -w + (to.gap + w) * split;
+    const gap = t < 380 ? from.gap + (-w - from.gap) * merge : -w + (to.gap + w) * split;
 
     const stretch = inOut(clamp01((x - 170) / 240));
-    const h = baseH + (box.height + 40 - baseH) * stretch;
+    const h = baseH + (box.height + 80 - baseH) * stretch;
     const open = inOut(clamp01((x - 380) / 500));
 
     return {
-      width: w,
-      height: h,
-      borderRadius: from.r + (to.r - from.r) * shape,
-      left: box.width / 2 + (side < 0 ? -gap / 2 - w : gap / 2),
-      top: box.height / 2 - h / 2,
-      transform: [{ translateX: side * open * (box.width / 2 + w + 4) }],
+      transform: [
+        { translateX: side * ((gap + w) / 2 + open * (box.width / 2 + w + 4)) },
+        { scaleX: w / from.w },
+        { scaleY: h / from.h },
+      ],
     };
   });
 
+  const frame = {
+    width: from.w,
+    height: from.h,
+    borderRadius: from.r,
+    left: box.width / 2 - from.w / 2,
+    top: box.height / 2 - from.h / 2,
+  };
+
   return (
-    <Animated.View style={[styles.bar, style]}>
+    <Animated.View style={[styles.bar, frame, style]}>
       <LinearGradient colors={colors} locations={locations} style={StyleSheet.absoluteFill} />
     </Animated.View>
   );
@@ -147,18 +159,18 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
   const [forced, setForced] = useState(false);
   const enter = useSharedValue(0);
   const exit = useSharedValue(0);
+  const reduced = useReducedMotion();
+  const measured = box !== null;
 
   // Ilk kare native acilis ekraniyla ayni cizildikten sonra native ekran kalkar, sonra hareket baslar.
   useEffect(() => {
-    if (!box) return;
-    let cancelled = false;
+    if (!measured) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const start = async () => {
-      const reduce = await AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
-      if (cancelled) return;
-      requestAnimationFrame(() => {
+    // Iki kare: ilki yerlesim, ikincisi cubuklarin gercekten boyandigi kare.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
         SplashScreen.hideAsync().catch(() => {});
-        if (reduce) {
+        if (reduced) {
           enter.value = 1;
           setEntered(true);
           return;
@@ -167,14 +179,22 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
         // Harfler oturduktan sonra kisa bir durus: logo okunsun.
         timers.push(setTimeout(() => setEntered(true), ENTER_MS + 180));
       });
-    };
-    void start();
+    });
     timers.push(setTimeout(() => setForced(true), FAILSAFE_MS));
     return () => {
-      cancelled = true;
+      cancelAnimationFrame(frame);
       timers.forEach(clearTimeout);
     };
-  }, [box, enter]);
+  }, [measured, reduced, enter]);
+
+  // Native ekran olcum hic gelmese bile takili kalmasin.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      SplashScreen.hideAsync().catch(() => {});
+      setForced(true);
+    }, FAILSAFE_MS + 500);
+    return () => clearTimeout(timer);
+  }, []);
 
   const leaving = (entered && ready) || forced;
   useEffect(() => {
@@ -182,6 +202,9 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
     exit.value = withTiming(1, { duration: EXIT_MS, easing: Easing.linear }, (finished) => {
       if (finished) runOnJS(onDone)();
     });
+    // Geri cagri gelmezse (arka plana alma animasyonu iptal eder) katman yine kalkar.
+    const timer = setTimeout(onDone, EXIT_MS + 600);
+    return () => clearTimeout(timer);
   }, [leaving, exit, onDone]);
 
   // 1289 birimlik logo; cubuklarin ortasi ekranin ortasina gelir.
@@ -196,12 +219,15 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
       pointerEvents={leaving ? 'none' : 'auto'}
       onLayout={(event) => {
         const { width, height } = event.nativeEvent.layout;
-        setBox((current) => current ?? { width, height });
+        // Android kenardan kenara gecisinde ikinci bir olcum gelebilir; merkez yeni olcuye gore kayar.
+        setBox((current) => (current && current.width === width && current.height === height ? current : { width, height }));
       }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <StatusBar style="light" />
+      {/* key: RootLayoutNav kendi StatusBar'ini sonradan mount eder ve yiginin ustune cikar; hazir olunca
+          bu da yeniden mount edilir, perde acilana kadar koyu zeminde acik simgeler kalir. */}
+      <StatusBar key={ready ? 'ready' : 'boot'} style="light" />
       {box ? (
         <>
           <Panel side={-1} box={box} exit={exit} />
