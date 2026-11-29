@@ -342,9 +342,11 @@ export const trMessages = {
         },
     },
     home: {
-        promoTitle: "Mobil uygulamamız yayında!",
+        promoTitleLead: "Mobil uygulamamız",
+        promoTitleHighlight: "yayında!",
         promoSubtitle: "Pause Menu'yü yanına al. Oyunları keşfet, puanla, listeler oluştur ve nerede olursan ol topluluğa yakın kal.",
-        agendaPromoTitle: "Oyun dünyasında güncel kal",
+        agendaPromoTitleLead: "Oyun dünyasında",
+        agendaPromoTitleHighlight: "güncel kal",
         agendaPromoSubtitle: "Çıkış takviminde bu ay çıkan ve çıkacak oyunlar, haberlerde duyurular ve son gelişmeler. Hiçbir şeyi kaçırma.",
         agendaPromoCta: "Çıkış Takvimi",
         agendaPromoNewsCta: "Oyun Haberleri",

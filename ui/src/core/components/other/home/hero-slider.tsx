@@ -22,6 +22,7 @@ import { cn } from "@/core/lib/utils";
 import AiClubPromoSlide from "./ai-club-promo-slide";
 import { AppPromoPhones } from "./app-promo-phones";
 import { PromoSlideBackdrop } from "./promo-slide-backdrop";
+import { PromoSlideTitle } from "./promo-slide-title";
 import metacriticLogoSrc from "@core/assets/metacritic_logo.png";
 import rawgLogoSrc from "@core/assets/rawg_logo.png";
 
@@ -196,9 +197,7 @@ export default function HeroSlider({ games = [] }: HeroSliderProps) {
                             <div className="relative z-10 flex h-full items-center">
                             <div className="flex h-full min-w-0 flex-1 flex-col justify-center gap-3 px-5 pb-12 pt-5 md:gap-4 md:py-12 md:pb-16 md:pl-12 md:pr-8 lg:pl-16">
                                 <BrandScriptLogo className="h-9 self-start md:h-11" />
-                                <h2 className="text-balance text-2xl font-black tracking-tight text-[#14101F] md:text-3xl lg:text-[2.6rem] lg:leading-[1.05] dark:text-white dark:drop-shadow-xl">
-                                    {t("home.agendaPromoTitle")}
-                                </h2>
+                                <PromoSlideTitle lead={t("home.agendaPromoTitleLead")} highlight={t("home.agendaPromoTitleHighlight")} />
                                 <p className="line-clamp-2 max-w-md text-sm text-[#14101F]/65 md:line-clamp-none md:text-base dark:text-white/65">{t("home.agendaPromoSubtitle")}</p>
                                 <div className="flex flex-wrap gap-2 pt-1.5">
                                     <Link href={buildLocalizedPathname("/agenda", locale)} className="inline-flex">
@@ -285,7 +284,7 @@ export default function HeroSlider({ games = [] }: HeroSliderProps) {
                             <div className="relative z-10 flex h-full">
                             <div className="mx-auto flex h-full w-full max-w-[620px] min-w-0 flex-1 flex-col items-center justify-center gap-2.5 px-4 pb-12 pt-5 text-center md:mx-0 md:max-w-none md:items-start md:gap-4 md:py-12 md:pb-16 md:pl-12 md:pr-8 md:text-left lg:pl-16 lg:pr-12">
                                 <BrandScriptLogo className="h-9 self-center md:h-11 md:self-start" />
-                                <h2 className="text-2xl font-black tracking-tight text-[#14101F] md:text-3xl lg:text-[2.6rem] lg:leading-[1.05] dark:text-white dark:drop-shadow-xl">{t("home.promoTitle")}</h2>
+                                <PromoSlideTitle lead={t("home.promoTitleLead")} highlight={t("home.promoTitleHighlight")} />
                                 <p className="line-clamp-2 max-w-md text-sm text-[#14101F]/65 md:line-clamp-none md:text-base dark:text-white/65">{t("home.promoSubtitle")}</p>
                                 <div className="w-full pt-1 sm:max-w-sm md:pt-2">
                                     {/* Butonlar dar ekranda da yan yana: alt alta dizilmeleri

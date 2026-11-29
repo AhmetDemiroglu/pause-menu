@@ -8,11 +8,11 @@ import { aiBotUsernames } from "@/core/lib/ai-bots";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { buildLocalizedPathname } from "@/i18n/config";
 import { cn } from "@/core/lib/utils";
-import { displayFont } from "@/core/assets/fonts/display-font";
 import { Button } from "@/core/components/ui/button";
 import { AiChatDemo, FloatingBot } from "@/core/components/other/ai-club/ai-club-art";
 import { BrandScriptLogo } from "@core/components/base/brand-script-logo";
 import { PromoSlideBackdrop } from "./promo-slide-backdrop";
+import { PromoSlideTitle } from "./promo-slide-title";
 
 /**
  * Masaustunde sohbet kartinin etrafinda yuzen botlarin yerleri (botlar API'den sirayla oturur).
@@ -66,20 +66,7 @@ export default function AiClubPromoSlide() {
             <div className="relative z-10 flex h-full items-center">
             <div className="flex h-full min-w-0 max-w-[640px] flex-1 flex-col justify-center gap-2.5 px-5 pb-12 pt-6 md:max-w-none md:gap-4 md:py-12 md:pb-16 md:pl-12 md:pr-8 lg:pl-16">
                 <BrandScriptLogo className="h-9 self-start md:h-11" />
-                {/* Satir araligi genis ve etiketin dikey payi var: Turkce buyuk harf noktasi/cengeli
-                    ve egik etiket ust satirin harflerine degmesin. Boyut slayt genisligine bagli
-                    (cqw): etiket tek satirda kalsin, dar slaytta bile metin sutununu asmasin. */}
-                <h2
-                    className={cn(
-                        displayFont.className,
-                        "text-[1.4rem] leading-[1.18] text-[#14101F] md:text-[clamp(1.3rem,3.3cqw,2.35rem)] md:leading-[1.3] dark:text-white",
-                    )}
-                >
-                    {t("aiPromo.titleLead")}{" "}
-                    <span className="my-0.5 inline-block -rotate-2 md:my-1 rounded-[0.35em] bg-[#FF2E88] px-[0.3em] pb-[0.08em] text-white shadow-[0.12em_0.14em_0_0_#14101F] dark:shadow-[0.12em_0.14em_0_0_#000]">
-                        {t("aiPromo.titleHighlight")}
-                    </span>
-                </h2>
+                <PromoSlideTitle lead={t("aiPromo.titleLead")} highlight={t("aiPromo.titleHighlight")} />
                 <p className="line-clamp-3 max-w-md text-sm text-[#14101F]/65 md:line-clamp-none md:text-base dark:text-white/65">{t("aiPromo.description")}</p>
                 <div className="pt-1.5">
                     <Link href={href} className="inline-flex">

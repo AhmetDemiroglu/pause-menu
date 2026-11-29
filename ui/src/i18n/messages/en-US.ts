@@ -342,9 +342,11 @@ export const enUSMessages = {
         },
     },
     home: {
-        promoTitle: "Our mobile app is live!",
+        promoTitleLead: "Our mobile app",
+        promoTitleHighlight: "is live!",
         promoSubtitle: "Take Pause Menu with you. Discover games, rate them, build lists and stay close to the community wherever you are.",
-        agendaPromoTitle: "Stay on top of gaming",
+        agendaPromoTitleLead: "Stay on top of",
+        agendaPromoTitleHighlight: "gaming",
         agendaPromoSubtitle: "This month's releases and upcoming games in the release calendar, announcements and the latest developments in the news. Never miss a thing.",
         agendaPromoCta: "Release Calendar",
         agendaPromoNewsCta: "Gaming News",
