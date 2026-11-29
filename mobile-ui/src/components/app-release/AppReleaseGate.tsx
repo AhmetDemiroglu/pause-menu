@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
-import * as SplashScreen from 'expo-splash-screen';
+import { markBootReady } from '@/src/utils/boot-ready';
 import { checkAppRelease } from '@/src/api/app-release';
 import type { AppReleaseCheck } from '@/src/models/app-release';
 import { getAppVersion } from '@/src/utils/app-version';
@@ -65,9 +65,9 @@ export function AppReleaseGate({ children }: { children: React.ReactNode }) {
 
   const blocked = result?.status === 'maintenance' || result?.status === 'required';
 
-  // Kapali kapida navigator mount olmaz; splash'i burada kaldir.
+  // Kapali kapida navigator mount olmaz; acilis perdesine burada "hazir" denir.
   useEffect(() => {
-    if (settled && blocked) SplashScreen.hideAsync().catch(() => {});
+    if (settled && blocked) markBootReady();
   }, [settled, blocked]);
 
   if (!settled) return null;

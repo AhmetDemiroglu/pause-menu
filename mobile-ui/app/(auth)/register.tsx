@@ -1,12 +1,5 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/src/hooks/use-theme';
@@ -14,7 +7,7 @@ import { useLocale } from '@/src/hooks/use-locale';
 import { register as registerApi } from '@/src/api/auth';
 import { Input } from '@/src/components/common/Input';
 import { Button } from '@/src/components/common/Button';
-import { BrandLogo } from '@/src/components/common/BrandLogo';
+import { AuthScaffold } from '@/src/components/auth/AuthScaffold';
 import { SocialAuthButtons } from '@/src/components/auth/SocialAuthButtons';
 import { useToast } from '@/src/components/common/Toast';
 import { FontSize, Spacing } from '@/src/constants/theme';
@@ -107,94 +100,86 @@ export default function RegisterScreen() {
 
   return (
     <SwipeBackEdge>
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.flex}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.header}>
-            <BrandLogo variant="primary" height={72} style={styles.logo} />
-            <Text style={[styles.title, { color: colors.text }]}>{t.registerCreateTitle}</Text>
-          </View>
-
-          <View style={styles.form}>
-            <Input
-              label={t.registerUsernameLabel}
-              placeholder={t.registerUsernamePlaceholder}
-              value={username}
-              onChangeText={(text) => {
-                setUsername(text);
-                if (errors.username) setErrors((prev) => ({ ...prev, username: undefined }));
-              }}
-              error={errors.username}
-              autoCapitalize="none"
-              autoCorrect={false}
-              textContentType="username"
-              returnKeyType="next"
-            />
-
-            <Input
-              label={t.registerEmailLabel}
-              placeholder={t.registerEmailPlaceholder}
-              value={email}
-              onChangeText={(text) => {
-                setEmail(text);
-                if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
-              }}
-              error={errors.email}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              returnKeyType="next"
-            />
-
-            <Input
-              label={t.registerPasswordLabel}
-              placeholder={t.registerPasswordPlaceholder}
-              value={password}
-              onChangeText={(text) => {
-                setPassword(text);
-                if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
-              }}
-              error={errors.password}
-              secureTextEntry
-              autoCapitalize="none"
-              textContentType="newPassword"
-              returnKeyType="done"
-              onSubmitEditing={handleRegister}
-            />
-
-            <Button
-              title={isLoading ? t.registerSubmitPending : t.registerTitle}
-              onPress={handleRegister}
-              loading={isLoading}
-              disabled={isLoading}
-              style={styles.registerButton}
-              size="lg"
-            />
-
-            <SocialAuthButtons />
-          </View>
-
+      <AuthScaffold
+        title={t.registerCreateTitle}
+        subtitle={t.registerSubtitle}
+        footer={
           <View style={styles.footer}>
-            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
-              {t.registerHaveAccount}{' '}
-            </Text>
+            <Text style={[styles.footerText, { color: colors.textSecondary }]}>{t.registerHaveAccount} </Text>
             <Link href="/(auth)/login" asChild>
-              <Text style={StyleSheet.flatten([styles.footerLink, { color: colors.primary }])}>
-                {t.loginTitle}
-              </Text>
+              <Text style={StyleSheet.flatten([styles.footerLink, { color: colors.text }])}>{t.loginTitle}</Text>
             </Link>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        }
+      >
+        <Input
+          size="lg"
+          icon="person-outline"
+          placeholder={t.registerUsernameLabel}
+          accessibilityLabel={t.registerUsernameLabel}
+          value={username}
+          onChangeText={(text) => {
+            setUsername(text);
+            if (errors.username) setErrors((prev) => ({ ...prev, username: undefined }));
+          }}
+          error={errors.username}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username-new"
+          textContentType="username"
+          returnKeyType="next"
+        />
+
+        <Input
+          size="lg"
+          icon="mail-outline"
+          placeholder={t.registerEmailLabel}
+          accessibilityLabel={t.registerEmailLabel}
+          value={email}
+          onChangeText={(text) => {
+            setEmail(text);
+            if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+          }}
+          error={errors.email}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          returnKeyType="next"
+        />
+
+        <Input
+          size="lg"
+          icon="lock-closed-outline"
+          placeholder={t.registerPasswordLabel}
+          accessibilityLabel={t.registerPasswordLabel}
+          value={password}
+          onChangeText={(text) => {
+            setPassword(text);
+            if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+          }}
+          error={errors.password}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          returnKeyType="done"
+          onSubmitEditing={handleRegister}
+        />
+
+        <Button
+          title={isLoading ? t.registerSubmitPending : t.registerTitle}
+          onPress={handleRegister}
+          loading={isLoading}
+          disabled={isLoading}
+          style={styles.submit}
+          textStyle={styles.submitText}
+          size="lg"
+        />
+
+        <SocialAuthButtons />
+      </AuthScaffold>
     </SwipeBackEdge>
   );
 }
@@ -203,36 +188,20 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
-  flex: {
-    flex: 1,
+  submit: {
+    height: 54,
+    borderRadius: 16,
+    marginTop: Spacing.xs,
   },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xxl,
-    paddingVertical: Spacing.xxxl,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: Spacing.xxxl,
-  },
-  logo: {
-    marginBottom: Spacing.lg,
-  },
-  title: {
-    fontSize: FontSize.xxl,
-    fontWeight: '600',
-  },
-  form: {
-    marginBottom: Spacing.xxl,
-  },
-  registerButton: {
-    marginTop: Spacing.md,
+  submitText: {
+    fontWeight: '700',
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
+    marginTop: Spacing.xl,
+    marginBottom: Spacing.md,
   },
   footerText: {
     fontSize: FontSize.md,

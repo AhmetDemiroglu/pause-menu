@@ -188,6 +188,9 @@ export function PeopleYouMayKnow({ suggestions, agents = [] }: PeopleYouMayKnowP
       if (item.reason === 'taste' && item.sharedGameCount > 0) {
         return { icon: 'game-controller', text: pymk.taste.replace('{count}', String(item.sharedGameCount)), color: colors.star };
       }
+      // Baglantisiz doldurma kendi adiyla gelir; "populer" yalniz gercekten takip edilen uyede yazar.
+      if (item.reason === 'new') return { icon: 'sparkles', text: pymk.new, color: colors.textSecondary };
+      if (item.reason === 'community') return { icon: 'people', text: pymk.community, color: colors.textSecondary };
       return { icon: 'flame', text: pymk.popular, color: colors.textSecondary };
     },
     [pymk, colors],

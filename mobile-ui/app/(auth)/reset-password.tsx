@@ -1,21 +1,14 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import { StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/src/hooks/use-theme';
 import { useLocale } from '@/src/hooks/use-locale';
 import { resetPassword, requestPasswordReset } from '@/src/api/auth';
+import { AuthScaffold } from '@/src/components/auth/AuthScaffold';
 import { Input } from '@/src/components/common/Input';
 import { Button } from '@/src/components/common/Button';
 import { useToast } from '@/src/components/common/Toast';
-import { FontSize, Spacing } from '@/src/constants/theme';
+import { Spacing } from '@/src/constants/theme';
 import * as haptics from '@/src/utils/haptics';
 import { SwipeBackEdge } from '@/src/components/common/SwipeBackEdge';
 
@@ -99,141 +92,114 @@ export default function ResetPasswordScreen() {
 
   return (
     <SwipeBackEdge>
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.flex}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>{t.resetPasswordTitle}</Text>
-            <Text style={[styles.description, { color: colors.textSecondary }]}>
-              {t.resetPasswordDescription}
-            </Text>
-          </View>
-
-          <View style={styles.form}>
-            <Input
-              label={t.resetPasswordCodeLabel}
-              placeholder={t.resetPasswordCodePlaceholder}
-              value={code}
-              onChangeText={(text) => {
-                const digits = text.replace(/[^0-9]/g, '').slice(0, 6);
-                setCode(digits);
-                if (errors.code) setErrors((prev) => ({ ...prev, code: undefined }));
-              }}
-              error={errors.code}
-              keyboardType="number-pad"
-              maxLength={6}
-              textContentType="oneTimeCode"
-              returnKeyType="next"
-            />
-
-            <Input
-              label={t.resetPasswordNewPasswordLabel}
-              placeholder="********"
-              value={newPassword}
-              onChangeText={(text) => {
-                setNewPassword(text);
-                if (errors.newPassword)
-                  setErrors((prev) => ({ ...prev, newPassword: undefined }));
-              }}
-              error={errors.newPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              textContentType="newPassword"
-              returnKeyType="next"
-            />
-
-            <Input
-              label={t.resetPasswordConfirmPasswordLabel}
-              placeholder="********"
-              value={confirmPassword}
-              onChangeText={(text) => {
-                setConfirmPassword(text);
-                if (errors.confirmPassword)
-                  setErrors((prev) => ({ ...prev, confirmPassword: undefined }));
-              }}
-              error={errors.confirmPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              textContentType="newPassword"
-              returnKeyType="done"
-              onSubmitEditing={handleReset}
-            />
-
-            <Button
-              title={isLoading ? t.resetPasswordPending : t.resetPasswordButton}
-              onPress={handleReset}
-              loading={isLoading}
-              disabled={isLoading}
-              style={styles.submitButton}
-              size="lg"
-            />
-
-            {params.email ? (
-              <Button
-                title={isSendingCode ? t.forgotPasswordSubmitPending : t.resetPasswordNewCode}
-                onPress={handleResendCode}
-                loading={isSendingCode}
-                disabled={isSendingCode}
-                variant="ghost"
-                style={styles.resendButton}
-              />
-            ) : null}
-          </View>
-
+      <AuthScaffold
+        title={t.resetPasswordTitle}
+        subtitle={t.resetPasswordDescription}
+        footer={
           <Button
             title={t.backToLogin}
             onPress={() => router.replace('/(auth)/login')}
             variant="ghost"
+            textStyle={{ color: colors.text }}
+            style={styles.back}
           />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        }
+      >
+        <Input
+          size="lg"
+          icon="key-outline"
+          placeholder={t.resetPasswordCodeLabel}
+          accessibilityLabel={t.resetPasswordCodeLabel}
+          value={code}
+          onChangeText={(text) => {
+            const digits = text.replace(/[^0-9]/g, '').slice(0, 6);
+            setCode(digits);
+            if (errors.code) setErrors((prev) => ({ ...prev, code: undefined }));
+          }}
+          error={errors.code}
+          keyboardType="number-pad"
+          maxLength={6}
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          returnKeyType="next"
+        />
+
+        <Input
+          size="lg"
+          icon="lock-closed-outline"
+          placeholder={t.resetPasswordNewPasswordLabel}
+          accessibilityLabel={t.resetPasswordNewPasswordLabel}
+          value={newPassword}
+          onChangeText={(text) => {
+            setNewPassword(text);
+            if (errors.newPassword) setErrors((prev) => ({ ...prev, newPassword: undefined }));
+          }}
+          error={errors.newPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          returnKeyType="next"
+        />
+
+        <Input
+          size="lg"
+          icon="lock-closed-outline"
+          placeholder={t.resetPasswordConfirmPasswordLabel}
+          accessibilityLabel={t.resetPasswordConfirmPasswordLabel}
+          value={confirmPassword}
+          onChangeText={(text) => {
+            setConfirmPassword(text);
+            if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+          }}
+          error={errors.confirmPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          returnKeyType="done"
+          onSubmitEditing={handleReset}
+        />
+
+        <Button
+          title={isLoading ? t.resetPasswordPending : t.resetPasswordButton}
+          onPress={handleReset}
+          loading={isLoading}
+          disabled={isLoading}
+          style={styles.submit}
+          textStyle={styles.submitText}
+          size="lg"
+        />
+
+        {params.email ? (
+          <Button
+            title={isSendingCode ? t.forgotPasswordSubmitPending : t.resetPasswordNewCode}
+            onPress={handleResendCode}
+            loading={isSendingCode}
+            disabled={isSendingCode}
+            variant="ghost"
+            style={styles.resendButton}
+          />
+        ) : null}
+      </AuthScaffold>
     </SwipeBackEdge>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
+  submit: {
+    height: 54,
+    borderRadius: 16,
+    marginTop: Spacing.xs,
   },
-  flex: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xxl,
-    paddingVertical: Spacing.xxxl,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: Spacing.xxxl,
-  },
-  title: {
-    fontSize: FontSize.xxl,
+  submitText: {
     fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: Spacing.sm,
-  },
-  description: {
-    fontSize: FontSize.md,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  form: {
-    marginBottom: Spacing.xxl,
-  },
-  submitButton: {
-    marginTop: Spacing.md,
   },
   resendButton: {
     marginTop: Spacing.sm,
+  },
+  back: {
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
 });

@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { BrandLoader } from '@/src/components/brand/BrandLoader';
 import { useTheme } from '@/src/hooks/use-theme';
 
 export function LoadingScreen() {
@@ -7,7 +8,7 @@ export function LoadingScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <ActivityIndicator size="large" color={colors.primary} />
+      <BrandLoader />
     </View>
   );
 }

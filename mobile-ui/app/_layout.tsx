@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -21,10 +21,14 @@ import { useTheme } from '@/src/hooks/use-theme';
 import { useAuth } from '@/src/hooks/use-auth';
 import { usePushNotifications } from '@/src/hooks/use-push-notifications';
 import { useCacheSync } from '@/src/hooks/use-cache-sync';
+import { AnimatedSplash } from '@/src/components/brand/AnimatedSplash';
+import { markBootReady } from '@/src/utils/boot-ready';
 
 export { ErrorBoundary } from 'expo-router';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+// AnimatedSplash'in ilk karesi native ekranla ayni: solma olmadan devralir.
+SplashScreen.setOptions({ duration: 0, fade: false });
 
 // Acilis yolundaki bir await beklenmedik sekilde asilsa bile uygulama acilis logosunda
 // sonsuza kadar takili kalmasin diye emniyet subabi. Normal akista oturum SecureStore'dan
@@ -57,14 +61,16 @@ function RootLayoutNav() {
     return () => clearTimeout(timer);
   }, [isLoading]);
 
-  // Tek kapi: hem splash'i kaldirir hem <Stack>'i mount eder. Boylece navigator mount
+  // Tek kapi: hem acilis perdesine "hazir" der hem <Stack>'i mount eder. Boylece navigator mount
   // olmadan deep-link push'lanmaya calisilmaz (bkz. use-push-notifications flush effect).
+  // Native splash'i AnimatedSplash kaldirir.
   const bootReady = !isLoading || bootTimedOut;
 
   useEffect(() => {
-    if (bootReady) {
-      SplashScreen.hideAsync().catch(() => {});
-    }
+    if (!bootReady) return;
+    // Ilk ekran bir kac kare cizilsin, perde bos sahneye acilmasin.
+    const timer = setTimeout(markBootReady, 120);
+    return () => clearTimeout(timer);
   }, [bootReady]);
 
   // react-query "focus" kavramini RN AppState'e bagla: uygulama one gelince stale
@@ -143,6 +149,9 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
+  const [introDone, setIntroDone] = useState(Platform.OS === 'web');
+  const handleIntroDone = useCallback(() => setIntroDone(true), []);
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       {/*
@@ -180,6 +189,7 @@ export default function RootLayout() {
           </AuthProvider>
         </QueryClientProvider>
       </KeyboardProvider>
+      {introDone ? null : <AnimatedSplash onDone={handleIntroDone} />}
     </GestureHandlerRootView>
   );
 }

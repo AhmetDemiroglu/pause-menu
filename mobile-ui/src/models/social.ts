@@ -24,7 +24,7 @@ export interface BlockStatus {
   isBlockingMe: boolean;
 }
 
-export type SuggestionReason = 'mutual' | 'taste' | 'follows_you' | 'popular' | 'ai';
+export type SuggestionReason = 'mutual' | 'taste' | 'follows_you' | 'new' | 'popular' | 'community' | 'ai';
 
 export interface SuggestedUser extends SocialProfile {
   mutualFollowerCount: number;

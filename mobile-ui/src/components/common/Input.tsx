@@ -20,9 +20,12 @@ interface InputProps extends TextInputProps {
   secureTextEntry?: boolean;
   multiline?: boolean;
   numberOfLines?: number;
+  /** lg: giris ekranlarindaki ferah alan (yuksek, yuvarlak). Varsayilan gorunum degismez. */
+  size?: 'md' | 'lg';
 }
 
-export function Input({ label, error, icon, style, onFocus, onBlur, secureTextEntry, ...props }: InputProps) {
+export function Input({ label, error, icon, style, onFocus, onBlur, secureTextEntry, size = 'md', ...props }: InputProps) {
+  const large = size === 'lg';
   const { colors } = useTheme();
   const { messages } = useLocale();
   const [focused, setFocused] = useState(false);
@@ -74,13 +77,14 @@ export function Input({ label, error, icon, style, onFocus, onBlur, secureTextEn
   }));
 
   return (
-    <Animated.View style={[styles.container, containerShakeStyle]}>
+    <Animated.View style={[styles.container, large && styles.containerLg, containerShakeStyle]}>
       {label ? (
         <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
       ) : null}
       <Animated.View
         style={[
           useRow ? styles.inputRow : styles.inputRowNoIcon,
+          large && styles.rowLg,
           { backgroundColor: colors.inputBackground },
           borderAnimStyle,
         ]}
@@ -96,6 +100,7 @@ export function Input({ label, error, icon, style, onFocus, onBlur, secureTextEn
         <TextInput
           style={[
             styles.input,
+            large && styles.inputLg,
             { color: colors.text },
             useRow && { flex: 1, marginBottom: 0 },
             props.multiline && { textAlignVertical: 'top' as const },
@@ -156,6 +161,18 @@ const styles = StyleSheet.create({
   input: {
     paddingVertical: Spacing.md,
     fontSize: FontSize.md,
+  },
+  containerLg: {
+    marginBottom: Spacing.md,
+  },
+  rowLg: {
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: Spacing.lg,
+  },
+  inputLg: {
+    paddingVertical: 15,
+    fontSize: FontSize.lg,
   },
   error: {
     fontSize: FontSize.sm,

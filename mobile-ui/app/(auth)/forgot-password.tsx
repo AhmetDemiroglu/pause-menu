@@ -1,17 +1,11 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/src/hooks/use-theme';
 import { useLocale } from '@/src/hooks/use-locale';
 import { requestPasswordReset } from '@/src/api/auth';
+import { AuthScaffold } from '@/src/components/auth/AuthScaffold';
 import { Input } from '@/src/components/common/Input';
 import { Button } from '@/src/components/common/Button';
 import { useToast } from '@/src/components/common/Toast';
@@ -90,53 +84,41 @@ export default function ForgotPasswordScreen() {
 
   return (
     <SwipeBackEdge>
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.flex}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>{t.forgotPasswordTitle}</Text>
-            <Text style={[styles.description, { color: colors.textSecondary }]}>
-              {t.forgotPasswordCardDescription}
-            </Text>
-          </View>
-
-          <View style={styles.form}>
-            <Input
-              label={t.forgotPasswordEmailLabel}
-              placeholder={t.forgotPasswordEmailPlaceholder}
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              returnKeyType="done"
-              onSubmitEditing={handleSubmit}
-            />
-
-            <Button
-              title={isLoading ? t.forgotPasswordSubmitPending : t.forgotPasswordSubmit}
-              onPress={handleSubmit}
-              loading={isLoading}
-              disabled={isLoading}
-              style={styles.submitButton}
-              size="lg"
-            />
-          </View>
-
+      <AuthScaffold
+        title={t.forgotPasswordTitle}
+        subtitle={t.forgotPasswordCardDescription}
+        footer={
           <Link href="/(auth)/login" asChild>
-            <Text style={StyleSheet.flatten([styles.backLink, { color: colors.primary }])}>{t.backToLogin}</Text>
+            <Text style={StyleSheet.flatten([styles.backLink, { color: colors.text }])}>{t.backToLogin}</Text>
           </Link>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        }
+      >
+        <Input
+          size="lg"
+          icon="mail-outline"
+          placeholder={t.forgotPasswordEmailLabel}
+          accessibilityLabel={t.forgotPasswordEmailLabel}
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          returnKeyType="done"
+          onSubmitEditing={handleSubmit}
+        />
+
+        <Button
+          title={isLoading ? t.forgotPasswordSubmitPending : t.forgotPasswordSubmit}
+          onPress={handleSubmit}
+          loading={isLoading}
+          disabled={isLoading}
+          style={styles.submit}
+          textStyle={styles.submitText}
+          size="lg"
+        />
+      </AuthScaffold>
     </SwipeBackEdge>
   );
 }
@@ -145,41 +127,20 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
-  flex: {
-    flex: 1,
+  submit: {
+    height: 54,
+    borderRadius: 16,
+    marginTop: Spacing.xs,
   },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xxl,
-    paddingVertical: Spacing.xxxl,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: Spacing.xxxl,
-  },
-  title: {
-    fontSize: FontSize.xxl,
+  submitText: {
     fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: Spacing.sm,
-  },
-  description: {
-    fontSize: FontSize.md,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  form: {
-    marginBottom: Spacing.xxl,
-  },
-  submitButton: {
-    marginTop: Spacing.md,
   },
   backLink: {
     fontSize: FontSize.md,
     fontWeight: '600',
     textAlign: 'center',
-    marginTop: Spacing.lg,
+    marginTop: Spacing.xl,
+    marginBottom: Spacing.md,
   },
   successContainer: {
     flex: 1,
