@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { AiInteractionSetting } from '@/src/components/profile/AiInteractionSetting';
 import { useAiConsent } from '@/src/components/ai/AiConsentProvider';
 import {
@@ -7,12 +7,13 @@ import {
   Image,
   ScrollView,
   TouchableOpacity,
+  ActivityIndicator,
   TextInput,
   StyleSheet,
   RefreshControl,
   FlatList,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,10 +22,10 @@ import { ScreenHeader } from '@/src/components/shell';
 import { LoadingScreen } from '@/src/components/common/LoadingScreen';
 import { Card } from '@/src/components/common/Card';
 import { Button } from '@/src/components/common/Button';
-import { SegmentedTabs } from '@/src/components/common/SegmentedTabs';
 import { ProfilePostList } from '@/src/components/posts/ProfilePostList';
 import { ProfileHeader } from '@/src/components/profile/ProfileHeader';
 import { FollowersModal } from '@/src/components/profile/FollowersModal';
+import { SwipeTabsScroll } from '@/src/components/profile/SwipeTabsScroll';
 import { GamerDnaChart } from '@/src/components/profile/GamerDnaChart';
 import { ActivityFeedList } from '@/src/components/profile/ActivityFeedList';
 import { BottomSheet } from '@/src/components/common/BottomSheet';
@@ -40,6 +41,7 @@ import { reportUser } from '@/src/api/report';
 import { getReviewsByUser } from '@/src/api/review';
 import { getListsByUsername } from '@/src/api/list';
 import { getUserActivityFeed } from '@/src/api/activity';
+import { getUserPosts } from '@/src/api/post';
 import { getImageUrl } from '@/src/utils/image';
 import { ProfileVisibilitySetting } from '@/src/models/profile';
 import * as haptics from '@/src/utils/haptics';
@@ -50,6 +52,9 @@ import { MentionText } from '@/src/components/common/MentionText';
 import { invalidateFollowGraph } from '@/src/utils/query-invalidation';
 
 type ProfileTab = 'overview' | 'posts' | 'reviews' | 'lists';
+
+/** Ilk sekme disinda geri hareketinin basladigi sol kenar seridi (Android). */
+const BACK_EDGE_WIDTH = 24;
 
 export default function PublicProfileScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
@@ -85,26 +90,52 @@ export default function PublicProfileScreen() {
     enabled: !!username,
   });
 
-  const reviewsQuery = useQuery({
-    queryKey: ['userReviews', username],
-    queryFn: () => getReviewsByUser(username!),
-    enabled: !!username && activeTab === 'reviews',
-  });
-
-  const listsQuery = useQuery({
-    queryKey: ['userLists', username],
-    queryFn: () => getListsByUsername(username!),
-    enabled: !!username && activeTab === 'lists',
-  });
-
   const activityQuery = useQuery({
     queryKey: ['userActivity', username],
     queryFn: () => getUserActivityFeed(username!),
     enabled: !!username && activeTab === 'overview',
   });
 
+  // Ana sayfadaki gibi: acik sekme dolunca digerleri arkadan yuklenir, kaydirinca icerik hazirdir.
+  const prefetchTabs = activityQuery.isFetched;
+
+  const reviewsQuery = useQuery({
+    queryKey: ['userReviews', username],
+    queryFn: () => getReviewsByUser(username!),
+    enabled: !!username && (prefetchTabs || activeTab === 'reviews'),
+  });
+
+  const listsQuery = useQuery({
+    queryKey: ['userLists', username],
+    queryFn: () => getListsByUsername(username!),
+    enabled: !!username && (prefetchTabs || activeTab === 'lists'),
+  });
+
   const profile = profileQuery.data;
   const stats = statsQuery.data;
+
+  // Gonderisi olmayan profilde Gonderiler sekmesi cizilmez. Sekme gizliyken
+  // activeTab orada takili kalirsa hicbir icerik gorunmez (profil kullanici
+  // degistirmeden gezilebiliyor), o yuzden Genel Bakis'a dusulur.
+  const hasPosts = (profile?.postCount ?? 0) > 0;
+  const effectiveTab: ProfileTab = activeTab === 'posts' && !hasPosts ? 'overview' : activeTab;
+
+  useEffect(() => {
+    if (!prefetchTabs || !hasPosts || !username) return;
+    // Anahtar ProfilePostList ile ayni olmali.
+    void queryClient.prefetchQuery({
+      queryKey: ['userPosts', username],
+      queryFn: () => getUserPosts(username, 20),
+    });
+  }, [prefetchTabs, hasPosts, username, queryClient]);
+
+  // Ilk sekmede saga cekmek ekranin her yerinden geri goturur (bugunku davranis). Diger sekmelerde saga
+  // cekmek onceki sekmeye gecer; geri hareketi yalniz sol kenardan baslar.
+  const fullSwipeBack = effectiveTab === 'overview';
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    navigation.setOptions({ fullScreenGestureEnabled: fullSwipeBack });
+  }, [navigation, fullSwipeBack]);
 
   const followMutation = useMutation({
     mutationFn: () => (profile?.isFollowing ? unfollowUser(username!) : followUser(username!)),
@@ -164,12 +195,6 @@ export default function PublicProfileScreen() {
   const isPrivate =
     profile.profileVisibility === ProfileVisibilitySetting.Private && !profile.isFollowing;
   const isMe = user?.username === username;
-
-  // Gonderisi olmayan profilde Gonderiler sekmesi cizilmez. Sekme gizliyken
-  // activeTab orada takili kalirsa hicbir icerik gorunmez (profil kullanici
-  // degistirmeden gezilebiliyor), o yuzden Genel Bakis'a dusulur.
-  const hasPosts = (profile.postCount ?? 0) > 0;
-  const effectiveTab: ProfileTab = activeTab === 'posts' && !hasPosts ? 'overview' : activeTab;
 
   if (isBlockedByThem) {
     return (
@@ -268,8 +293,108 @@ export default function PublicProfileScreen() {
     );
   };
 
+  const header = (
+    <ProfileHeader
+      username={profile.username}
+      isAiAgent={!!profile.isAiAgent}
+      firstName={profile.firstName}
+      lastName={profile.lastName}
+      bio={profile.bio}
+      status={profile.status}
+      avatarUrl={profile.profileImageUrl}
+      headerImageUrl={profile.headerImageUrl}
+      createdAt={profile.createdAt}
+      birthdayMonthDay={profile.birthdayMonthDay}
+      level={stats?.currentLevel ?? 1}
+      xp={stats?.currentXp ?? 0}
+      xpToNextLevel={stats?.nextLevelXp ?? 100}
+      followersCount={profile.followerCount ?? stats?.totalFollowers ?? 0}
+      followingCount={profile.followingCount ?? 0}
+      onFollowersPress={() => setFollowersModal('followers')}
+      onFollowingPress={() => setFollowersModal('following')}
+    >
+      <View style={styles.statsGrid}>
+        <View style={styles.statBox}>
+          <Text style={[styles.statNum, { color: colors.text }]}>
+            {profile.reviewCount ?? stats?.totalReviews ?? 0}
+          </Text>
+          <Text style={[styles.statLbl, { color: colors.textSecondary }]}>
+            {messages.home.activityTabs.reviews}
+          </Text>
+        </View>
+        <View style={styles.statBox}>
+          <Text style={[styles.statNum, { color: colors.text }]}>
+            {profile.listCount ?? stats?.totalLists ?? 0}
+          </Text>
+          <Text style={[styles.statLbl, { color: colors.textSecondary }]}>
+            {messages.home.activityTabs.lists}
+          </Text>
+        </View>
+        <View style={styles.statBox}>
+          <Text style={[styles.statNum, { color: colors.text }]}>
+            {stats?.totalGamesListed ?? 0}
+          </Text>
+          <Text style={[styles.statLbl, { color: colors.textSecondary }]}>
+            {af.gamesLabel}
+          </Text>
+        </View>
+      </View>
+
+      {profile.isAiAgent ? (
+        <View style={styles.aiNotice}>
+          <Text style={[styles.statLbl, { color: colors.textSecondary }]}>{messages.ai.aboutAgent}</Text>
+          {isAuthenticated && profile.aiInteractionBlockReason && profile.aiInteractionBlockReason !== 'loginRequired' ? (
+            <AiInteractionSetting variant="compact" />
+          ) : null}
+        </View>
+      ) : null}
+
+      {!isMe ? (
+        <View style={styles.actionRow}>
+          <Button
+            title={profile.isFollowing ? h.unfollow : h.follow}
+            variant={profile.isFollowing ? 'outline' : 'primary'}
+            onPress={() => requireAuth(() => {
+              followMutation.mutate();
+            })}
+            loading={followMutation.isPending}
+            style={styles.actionBtn}
+          />
+          {profile.messageSetting !== 2 && !(profile.isAiAgent && profile.aiInteractionBlockReason === 'underage') ? (
+            <Button
+              title={h.messageOpen}
+              variant="secondary"
+              onPress={() =>
+                requireAuth(async () => {
+                  // AI botu: riza yoksa once onay penceresi (dogum tarihi + tik).
+                  const block = profile.isAiAgent ? profile.aiInteractionBlockReason : null;
+                  if (block && block !== 'loginRequired') {
+                    const accepted = await openAiConsent(block);
+                    if (!accepted) return;
+                  }
+                  router.push(`/messages/${username}`);
+                })
+              }
+              style={styles.actionBtn}
+              icon={<Ionicons name="chatbubble-outline" size={16} color={colors.text} />}
+            />
+          ) : null}
+        </View>
+      ) : null}
+    </ProfileHeader>
+  );
+
+  const tabs: { key: ProfileTab; label: string }[] = [
+    { key: 'overview', label: messages.home.activityTitle },
+    // Gonderisi olmayan profilde sekme hic cizilmez; sayi sunucudan
+    // okuyucunun gorebildigi haliyle geliyor (ProfileDto.postCount).
+    ...(hasPosts ? [{ key: 'posts' as const, label: messages.posts.tabLabel }] : []),
+    { key: 'reviews', label: messages.home.activityTabs.reviews },
+    { key: 'lists', label: messages.home.activityTabs.lists },
+  ];
+
   return (
-    <ScreenWrapper noPadding safeArea={false}>
+    <ScreenWrapper noPadding safeArea={false} swipeBackEdgeWidth={fullSwipeBack ? undefined : BACK_EDGE_WIDTH}>
       <ScreenHeader
         title={`@${username}`}
         rightExtra={
@@ -284,103 +409,15 @@ export default function PublicProfileScreen() {
         }
       />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xxxl }}
-        refreshControl={
-          <RefreshControl refreshing={profileQuery.isRefetching} onRefresh={onRefresh} />
-        }
-      >
-        <ProfileHeader
-          username={profile.username}
-          isAiAgent={!!profile.isAiAgent}
-          firstName={profile.firstName}
-          lastName={profile.lastName}
-          bio={profile.bio}
-          status={profile.status}
-          avatarUrl={profile.profileImageUrl}
-          headerImageUrl={profile.headerImageUrl}
-          createdAt={profile.createdAt}
-          birthdayMonthDay={profile.birthdayMonthDay}
-          level={stats?.currentLevel ?? 1}
-          xp={stats?.currentXp ?? 0}
-          xpToNextLevel={stats?.nextLevelXp ?? 100}
-          followersCount={profile.followerCount ?? stats?.totalFollowers ?? 0}
-          followingCount={profile.followingCount ?? 0}
-          onFollowersPress={() => setFollowersModal('followers')}
-          onFollowingPress={() => setFollowersModal('following')}
+      {isPrivate ? (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xxxl }}
+          refreshControl={
+            <RefreshControl refreshing={profileQuery.isRefetching} onRefresh={onRefresh} />
+          }
         >
-          <View style={styles.statsGrid}>
-            <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: colors.text }]}>
-                {profile.reviewCount ?? stats?.totalReviews ?? 0}
-              </Text>
-              <Text style={[styles.statLbl, { color: colors.textSecondary }]}>
-                {messages.home.activityTabs.reviews}
-              </Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: colors.text }]}>
-                {profile.listCount ?? stats?.totalLists ?? 0}
-              </Text>
-              <Text style={[styles.statLbl, { color: colors.textSecondary }]}>
-                {messages.home.activityTabs.lists}
-              </Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: colors.text }]}>
-                {stats?.totalGamesListed ?? 0}
-              </Text>
-              <Text style={[styles.statLbl, { color: colors.textSecondary }]}>
-                {af.gamesLabel}
-              </Text>
-            </View>
-          </View>
-
-          {profile.isAiAgent ? (
-            <View style={styles.aiNotice}>
-              <Text style={[styles.statLbl, { color: colors.textSecondary }]}>{messages.ai.aboutAgent}</Text>
-              {isAuthenticated && profile.aiInteractionBlockReason && profile.aiInteractionBlockReason !== 'loginRequired' ? (
-                <AiInteractionSetting variant="compact" />
-              ) : null}
-            </View>
-          ) : null}
-
-          {!isMe ? (
-            <View style={styles.actionRow}>
-              <Button
-                title={profile.isFollowing ? h.unfollow : h.follow}
-                variant={profile.isFollowing ? 'outline' : 'primary'}
-                onPress={() => requireAuth(() => {
-                  followMutation.mutate();
-                })}
-                loading={followMutation.isPending}
-                style={styles.actionBtn}
-              />
-              {profile.messageSetting !== 2 && !(profile.isAiAgent && profile.aiInteractionBlockReason === 'underage') ? (
-                <Button
-                  title={h.messageOpen}
-                  variant="secondary"
-                  onPress={() =>
-                    requireAuth(async () => {
-                      // AI botu: riza yoksa once onay penceresi (dogum tarihi + tik).
-                      const block = profile.isAiAgent ? profile.aiInteractionBlockReason : null;
-                      if (block && block !== 'loginRequired') {
-                        const accepted = await openAiConsent(block);
-                        if (!accepted) return;
-                      }
-                      router.push(`/messages/${username}`);
-                    })
-                  }
-                  style={styles.actionBtn}
-                  icon={<Ionicons name="chatbubble-outline" size={16} color={colors.text} />}
-                />
-              ) : null}
-            </View>
-          ) : null}
-        </ProfileHeader>
-
-        {isPrivate ? (
+          {header}
           <View style={styles.privateContainer}>
             <Ionicons name="lock-closed-outline" size={40} color={colors.textMuted} />
             <Text style={[styles.privateTitle, { color: colors.text }]}>{messages.profile.followersModal.hiddenProfile}</Text>
@@ -388,64 +425,64 @@ export default function PublicProfileScreen() {
               {messages.profile.followersModal.hiddenProfileDescription}
             </Text>
           </View>
-        ) : (
-          <>
-            <View style={styles.tabsRow}>
-              <SegmentedTabs
-                tabs={[
-                  { key: 'overview' as const, label: messages.home.activityTitle },
-                  // Gonderisi olmayan profilde sekme hic cizilmez; sayi sunucudan
-                  // okuyucunun gorebildigi haliyle geliyor (ProfileDto.postCount).
-                  ...(hasPosts ? [{ key: 'posts' as const, label: messages.posts.tabLabel }] : []),
-                  { key: 'reviews' as const, label: messages.home.activityTabs.reviews },
-                  { key: 'lists' as const, label: messages.home.activityTabs.lists },
-                ]}
-                activeKey={effectiveTab}
-                onChange={(k) => setActiveTab(k)}
-              />
-            </View>
+        </ScrollView>
+      ) : (
+        <SwipeTabsScroll<ProfileTab>
+          header={header}
+          tabs={tabs}
+          activeKey={effectiveTab}
+          onChange={setActiveTab}
+          firstTabRightSwipe="release"
+          contentPaddingBottom={insets.bottom + Spacing.xxxl}
+          refreshing={profileQuery.isRefetching}
+          onRefresh={onRefresh}
+        >
+          <View style={styles.tabContent}>
+            {effectiveTab === 'overview' ? (
+              <>
+                <GamerDnaChart data={statsQuery.data?.gamerDna ?? []} username={username} />
+                <View style={styles.sectionGap} />
+                <ActivityFeedList activities={activityQuery.data ?? []} />
+              </>
+            ) : null}
 
-            <View style={styles.tabContent}>
-              {effectiveTab === 'overview' ? (
-                <>
-                  <GamerDnaChart data={statsQuery.data?.gamerDna ?? []} username={username} />
-                  <View style={styles.sectionGap} />
-                  <ActivityFeedList activities={activityQuery.data ?? []} />
-                </>
-              ) : null}
+            {effectiveTab === 'posts' ? (
+              <ProfilePostList username={username} enabled={effectiveTab === 'posts'} />
+            ) : null}
 
-              {effectiveTab === 'posts' ? (
-                <ProfilePostList username={username} enabled={effectiveTab === 'posts'} />
-              ) : null}
+            {effectiveTab === 'reviews' ? (
+              reviewsQuery.data && reviewsQuery.data.length > 0 ? (
+                reviewsQuery.data.map((r, i) => renderReview(r, i))
+              ) : reviewsQuery.isLoading ? (
+                <ActivityIndicator color={colors.primary} style={styles.loading} />
+              ) : (
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  {messages.reviewList.emptyTitle}
+                </Text>
+              )
+            ) : null}
 
-              {effectiveTab === 'reviews' ? (
-                reviewsQuery.data && reviewsQuery.data.length > 0 ? (
-                  reviewsQuery.data.map((r, i) => renderReview(r, i))
-                ) : (
-                  <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                    {messages.reviewList.emptyTitle}
-                  </Text>
-                )
-              ) : null}
-
-              {effectiveTab === 'lists' ? (
-                <FlatList
-                  data={listsQuery.data ?? []}
-                  renderItem={renderList}
-                  keyExtractor={(item, index) => `${item.id}-${index}`}
-                  scrollEnabled={false}
-                  ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
-                  ListEmptyComponent={
+            {effectiveTab === 'lists' ? (
+              <FlatList
+                data={listsQuery.data ?? []}
+                renderItem={renderList}
+                keyExtractor={(item, index) => `${item.id}-${index}`}
+                scrollEnabled={false}
+                ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
+                ListEmptyComponent={
+                  listsQuery.isLoading ? (
+                    <ActivityIndicator color={colors.primary} style={styles.loading} />
+                  ) : (
                     <Text style={[styles.emptyText, { color: colors.textMuted }]}>
                       {messages.lists.noListsForCriteria}
                     </Text>
-                  }
-                />
-              ) : null}
-            </View>
-          </>
-        )}
-      </ScrollView>
+                  )
+                }
+              />
+            ) : null}
+          </View>
+        </SwipeTabsScroll>
+      )}
 
       {/* Surekli cizili: kosullu cizim kapanista pencereyi animasyonsuz yok ediyordu. */}
       <FollowersModal
@@ -600,10 +637,6 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     textAlign: 'center',
   },
-  tabsRow: {
-    marginTop: Spacing.lg,
-    paddingHorizontal: Spacing.lg,
-  },
   tab: {
     flex: 1,
     alignItems: 'center',
@@ -687,6 +720,9 @@ const styles = StyleSheet.create({
   },
   sectionGap: {
     height: Spacing.xxl,
+  },
+  loading: {
+    paddingVertical: Spacing.xxxl,
   },
   emptyText: {
     fontSize: FontSize.md,

@@ -31,6 +31,11 @@ interface SwipeBackEdgeProps {
    * her zaman açıktır.
    */
   enabled?: boolean;
+  /**
+   * Jestin baslayabilecegi sol dilim (px). Varsayilan: ekranin %30'u. Kendi yatay jesti olan ekran
+   * bunu daraltir; `enabled`in tersine agaci degistirmez, ekran yeniden kurulmaz.
+   */
+  edgeWidth?: number;
   children: React.ReactNode;
 }
 
@@ -40,12 +45,12 @@ interface SwipeBackEdgeProps {
  * bırakışta yaylanarak yerine oturur. Sol %30'luk dilimde başlar; dikey
  * scroll'u bozmasın diye yatay niyet eşiği ve dar failOffsetY kullanır.
  */
-export function SwipeBackEdge({ enabled = true, children }: SwipeBackEdgeProps) {
+export function SwipeBackEdge({ enabled = true, edgeWidth: edgeWidthProp, children }: SwipeBackEdgeProps) {
   const pathname = usePathname();
   const { width } = useWindowDimensions();
   const isTabRoot = TAB_ROOTS.includes(pathname);
   const isEnabled = enabled && !isTabRoot && Platform.OS !== 'ios';
-  const edgeWidth = Math.round(width * EDGE_WIDTH_RATIO);
+  const edgeWidth = edgeWidthProp ?? Math.round(width * EDGE_WIDTH_RATIO);
 
   const translateX = useSharedValue(0);
   const crossedThreshold = useSharedValue(false);

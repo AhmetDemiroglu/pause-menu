@@ -13,6 +13,7 @@ import type { Post } from "@/models/post/post.model";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { buildLocalizedPathname } from "@/i18n/config";
 import { getImageUrl } from "@/core/lib/get-image-url";
+import { onPostCreated } from "@/core/lib/post-created-bus";
 import placeholderGame from "@/core/assets/placeholder.png";
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs";
@@ -101,6 +102,44 @@ interface FeedMemory {
 }
 
 let feedMemory: FeedMemory | null = null;
+
+/** Gonderiyi akis kartina cevirir; alanlar backend'in ActivityDto uretimiyle birebir ayni. */
+function postToActivity(post: Post): Activity {
+    return {
+        id: post.id,
+        type: post.repostOf ? ActivityType.Repost : ActivityType.Post,
+        occurredAt: post.createdAt,
+        actor: post.author,
+        postData: post,
+    };
+}
+
+/** Yeni gonderiyi kullanicinin kendi gonderilerinin dustugu iki sekmeye ekler (degisiklik yoksa ayni nesne). */
+function prependToFeeds(feeds: Record<TabKey, TabState>, post: Post): Record<TabKey, TabState> {
+    const activity = postToActivity(post);
+    const key = getActivityKey(activity);
+    const next = { ...feeds };
+    let changed = false;
+
+    for (const tab of ["discover", "posts"] as const) {
+        // Henuz yuklenmemis sekmeye dokunma: ilk yukleme gonderiyi zaten
+        // sunucudan getirir, araya eklenen kart reset ile silinirdi.
+        if (!feeds[tab].loaded) continue;
+        if (feeds[tab].items.some((item) => getActivityKey(item) === key)) continue;
+
+        next[tab] = { ...feeds[tab], items: [activity, ...feeds[tab].items] };
+        changed = true;
+    }
+
+    return changed ? next : feeds;
+}
+
+// Gonderi baska bir sayfada (kenar cubugundaki pencere) yazildiysa ana sayfa bagli degildir: hafizadaki
+// akis guncellenir ki geri donunce gonderi basta olsun. Bagliyken bilesen kendi state'ini yazar,
+// hafizayi da kendi efekti tazeler; buradaki ekleme tekillestirme sayesinde zararsizdir.
+onPostCreated((post) => {
+    if (feedMemory) feedMemory = { ...feedMemory, feeds: prependToFeeds(feedMemory.feeds, post) };
+});
 
 interface HomeSocialFeedProps {
     isAuthenticated: boolean;
@@ -198,33 +237,7 @@ export default function HomeSocialFeed({ isAuthenticated }: HomeSocialFeedProps)
      * gercek yenilemede ayni kart sunucudan gelirse getActivityKey ayni cikar
      * ve loadTab'in tekillestirmesi kopyayi eler.
      */
-    const prependPost = useCallback((post: Post) => {
-        const activity: Activity = {
-            id: post.id,
-            type: post.repostOf ? ActivityType.Repost : ActivityType.Post,
-            occurredAt: post.createdAt,
-            actor: post.author,
-            postData: post,
-        };
-        const key = getActivityKey(activity);
-
-        setFeeds((prev) => {
-            const next = { ...prev };
-            let changed = false;
-
-            for (const tab of ["discover", "posts"] as const) {
-                // Henuz yuklenmemis sekmeye dokunma: ilk yukleme gonderiyi zaten
-                // sunucudan getirir, araya eklenen kart reset ile silinirdi.
-                if (!prev[tab].loaded) continue;
-                if (prev[tab].items.some((item) => getActivityKey(item) === key)) continue;
-
-                next[tab] = { ...prev[tab], items: [activity, ...prev[tab].items] };
-                changed = true;
-            }
-
-            return changed ? next : prev;
-        });
-    }, []);
+    useEffect(() => onPostCreated((post) => setFeeds((prev) => prependToFeeds(prev, post))), []);
 
     // Her degisimde hafizayi tazele; unmount'ta yazmak yeterli degil, cunku
     // Next.js gezinmesinde cleanup her zaman guvenilir sirada calismiyor.
@@ -484,7 +497,7 @@ export default function HomeSocialFeed({ isAuthenticated }: HomeSocialFeedProps)
                 o yüzden orayı tazeliyoruz. */}
             {/* Yanitlar akista gorunmez (sunucu WhereRootLevel() ile suzuyor);
                 buradaki composer kok gonderi uretir, dolayisiyla kosul yok. */}
-            <PostComposer onCreated={prependPost} />
+            <PostComposer />
 
             {/* Sekme sırası mobildeki TAB_ORDER ile birebir: discover, posts, reviews.
                 KONTROLLÜ kullanılıyor (defaultValue DEĞİL): daha önce state "discover"

@@ -1,22 +1,22 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
   Image,
-  ScrollView,
   TouchableOpacity,
-  RefreshControl,
+  ActivityIndicator,
   FlatList,
   StyleSheet,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScreenWrapper } from '@/src/components/common/ScreenWrapper';
 import { AppTopBar } from '@/src/components/shell';
 import { LoadingScreen } from '@/src/components/common/LoadingScreen';
 import { Card } from '@/src/components/common/Card';
-import { SegmentedTabs } from '@/src/components/common/SegmentedTabs';
+import { ComposeFab, COMPOSE_FAB_SIZE } from '@/src/components/common/ComposeFab';
+import { SwipeTabsScroll } from '@/src/components/profile/SwipeTabsScroll';
 import { ProfilePostList } from '@/src/components/posts/ProfilePostList';
 import { ProfileHeader } from '@/src/components/profile/ProfileHeader';
 import { FollowersModal } from '@/src/components/profile/FollowersModal';
@@ -32,6 +32,7 @@ import { getUserStats } from '@/src/api/stats';
 import { getReviewsByUser } from '@/src/api/review';
 import { getMyLists } from '@/src/api/list';
 import { getUserActivityFeed } from '@/src/api/activity';
+import { getUserPosts } from '@/src/api/post';
 import { getImageUrl } from '@/src/utils/image';
 import type { Review } from '@/src/models/review';
 import type { UserList } from '@/src/models/list';
@@ -53,6 +54,7 @@ export default function OwnProfileScreen() {
   const [followersModal, setFollowersModal] = useState<'followers' | 'following' | null>(null);
 
   const username = user?.username ?? '';
+  const queryClient = useQueryClient();
 
   const profileQuery = useQuery({
     queryKey: ['myProfile'],
@@ -66,18 +68,6 @@ export default function OwnProfileScreen() {
     enabled: !!username,
   });
 
-  const reviewsQuery = useQuery({
-    queryKey: ['userReviews', username],
-    queryFn: () => getReviewsByUser(username),
-    enabled: !!username && activeTab === 'reviews',
-  });
-
-  const listsQuery = useQuery({
-    queryKey: ['myLists'],
-    queryFn: () => getMyLists(),
-    enabled: !!username && activeTab === 'lists',
-  });
-
   const activityQuery = useQuery({
     // Profilde yalniz kullanicinin KENDI aktiviteleri. Eskiden ana sayfa akisi
     // (takip edilenler + AI botlari) cekiliyordu; satirda aktor adi olmadigi icin
@@ -86,6 +76,30 @@ export default function OwnProfileScreen() {
     queryFn: () => getUserActivityFeed(username!),
     enabled: !!username && activeTab === 'overview',
   });
+
+  // Ana sayfadaki gibi: acik sekme dolunca digerleri arkadan yuklenir, kaydirinca icerik hazirdir.
+  const prefetchTabs = activityQuery.isFetched;
+
+  const reviewsQuery = useQuery({
+    queryKey: ['userReviews', username],
+    queryFn: () => getReviewsByUser(username),
+    enabled: !!username && (prefetchTabs || activeTab === 'reviews'),
+  });
+
+  const listsQuery = useQuery({
+    queryKey: ['myLists'],
+    queryFn: () => getMyLists(),
+    enabled: !!username && (prefetchTabs || activeTab === 'lists'),
+  });
+
+  useEffect(() => {
+    if (!prefetchTabs || !username) return;
+    // Anahtar ProfilePostList ile ayni olmali.
+    void queryClient.prefetchQuery({
+      queryKey: ['userPosts', username],
+      queryFn: () => getUserPosts(username, 20),
+    });
+  }, [prefetchTabs, username, queryClient]);
 
   const profile = profileQuery.data;
   const stats = statsQuery.data;
@@ -199,14 +213,17 @@ export default function OwnProfileScreen() {
     <ScreenWrapper noPadding safeArea={false}>
       <AppTopBar title={messages.nav.profile} />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: tabBarHeight + Spacing.xxxl }}
-        refreshControl={
-          <RefreshControl refreshing={profileQuery.isRefetching} onRefresh={onRefresh} />
-        }
-      >
-        {profile ? (
+      <SwipeTabsScroll<ProfileTab>
+        tabs={tabs}
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        firstTabRightSwipe="sidebar"
+        // FAB'in altinda kalan son kart da okunabilsin (ana sayfa ile ayni konum).
+        contentPaddingBottom={tabBarHeight + Spacing.xxxl + COMPOSE_FAB_SIZE}
+        refreshing={profileQuery.isRefetching}
+        onRefresh={onRefresh}
+        floating={<ComposeFab bottom={tabBarHeight + Spacing.md + Spacing.md} />}
+        header={profile ? (
           <ProfileHeader
             username={profile.username}
             firstName={profile.firstName}
@@ -269,15 +286,7 @@ export default function OwnProfileScreen() {
             </View>
           </ProfileHeader>
         ) : null}
-
-        <View style={styles.tabsRow}>
-          <SegmentedTabs
-            tabs={tabs}
-            activeKey={activeTab}
-            onChange={(k) => setActiveTab(k)}
-          />
-        </View>
-
+      >
         <View style={styles.tabContent}>
           {activeTab === 'overview' ? (
             <>
@@ -299,9 +308,13 @@ export default function OwnProfileScreen() {
               scrollEnabled={false}
               ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
               ListEmptyComponent={
-                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                  {messages.reviewList.emptyTitle}
-                </Text>
+                reviewsQuery.isLoading ? (
+                  <ActivityIndicator color={colors.primary} style={styles.loading} />
+                ) : (
+                  <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                    {messages.reviewList.emptyTitle}
+                  </Text>
+                )
               }
             />
           ) : null}
@@ -314,14 +327,18 @@ export default function OwnProfileScreen() {
               scrollEnabled={false}
               ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
               ListEmptyComponent={
-                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                  {messages.lists.noMyLists}
-                </Text>
+                listsQuery.isLoading ? (
+                  <ActivityIndicator color={colors.primary} style={styles.loading} />
+                ) : (
+                  <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                    {messages.lists.noMyLists}
+                  </Text>
+                )
               }
             />
           ) : null}
         </View>
-      </ScrollView>
+      </SwipeTabsScroll>
 
       {/* Surekli cizili: kosullu cizim kapanista pencereyi animasyonsuz yok ediyordu. */}
       <FollowersModal
@@ -363,10 +380,6 @@ const styles = StyleSheet.create({
   statLbl: {
     fontSize: FontSize.xs,
     marginTop: 2,
-  },
-  tabsRow: {
-    marginTop: Spacing.lg,
-    paddingHorizontal: Spacing.lg,
   },
   tabContent: {
     paddingTop: Spacing.lg,
@@ -437,6 +450,9 @@ const styles = StyleSheet.create({
   },
   listMeta: {
     fontSize: FontSize.sm,
+  },
+  loading: {
+    paddingVertical: Spacing.xxxl,
   },
   emptyText: {
     fontSize: FontSize.md,

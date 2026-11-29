@@ -117,6 +117,7 @@ export const trMessages = {
         agenda: "Çıkış Takvimi",
         news: "Oyun Haberleri",
         aiClub: "AI Kulübü",
+        publishPost: "Gönderi Yayınla",
         lists: "Listeleri keşfet",
         myLists: "Listelerim",
         messages: "Mesajlar",
@@ -1614,6 +1615,7 @@ export const trMessages = {
         reviewOf: "{game} incelemesi",
     },
     posts: {
+        newTitle: "Yeni gönderi",
         placeholder: "Neler oluyor?",
         share: "Paylaş",
         reply: "Yanıtla",
@@ -1642,6 +1644,7 @@ export const trMessages = {
         emptyTitle: "Henüz gönderi yok.",
         emptyDescription: "Takip ettiğin kişilerin gönderileri burada görünür.",
         profileEmptyTitle: "Henüz gönderi paylaşmamış.",
+        profileEmptyOwn: "Henüz gönderi paylaşmadın.",
         repliesTitle: "Yanıtlar",
         repliesEmpty: "Henüz yanıt yok.",
         replyPlaceholder: "Yanıtını yaz",

@@ -5,14 +5,18 @@ import { MessageSquare } from "lucide-react";
 
 import { getUserPosts } from "@/api/post/post.api";
 import { PostCard } from "@/core/components/other/posts/post-card";
+import { PublishButton } from "@/core/components/base/publish-button";
 import { Skeleton } from "@/core/components/ui/skeleton";
 import { useI18n } from "@/core/contexts/locale-context";
+import { onPostCreated } from "@/core/lib/post-created-bus";
 import type { Post } from "@/models/post/post.model";
 
 const PAGE_SIZE = 10;
 
 interface ProfilePostsProps {
     username: string;
+    /** Kendi profili: bos durumda "Gonderi Yayinla" cagrisi gosterilir. */
+    isOwnProfile?: boolean;
 }
 
 /**
@@ -24,7 +28,7 @@ interface ProfilePostsProps {
  * gonderi gorunurlugunu uyguluyor. Burada ek bir kapi YOK, olsaydi ikinci bir
  * kural kaynagi olur ve sapabilirdi.
  */
-export default function ProfilePosts({ username }: ProfilePostsProps) {
+export default function ProfilePosts({ username, isOwnProfile = false }: ProfilePostsProps) {
     const t = useI18n();
     const [posts, setPosts] = useState<Post[]>([]);
     const [loading, setLoading] = useState(true);
@@ -68,6 +72,16 @@ export default function ProfilePosts({ username }: ProfilePostsProps) {
         void load(true);
     }, [load]);
 
+    // Pencereden yazilan gonderi sekme acikken listenin basina duser.
+    useEffect(
+        () =>
+            onPostCreated((post) => {
+                if (post.author.username !== username) return;
+                setPosts((prev) => (prev.some((p) => p.id === post.id) ? prev : [post, ...prev]));
+            }),
+        [username],
+    );
+
     // IntersectionObserver yalnizca kesisme DURUMU degisince tetiklenir; her
     // eklemeden sonra yeniden kuruluyor ki sentinel gorunur kaldikca akis
     // kendiliginden devam etsin (akistaki ayni desen).
@@ -100,7 +114,8 @@ export default function ProfilePosts({ username }: ProfilePostsProps) {
         return (
             <div className="py-12 text-center text-muted-foreground">
                 <MessageSquare className="mx-auto mb-2 h-8 w-8 opacity-50" />
-                <p className="text-sm">{t("posts.profileEmptyTitle")}</p>
+                <p className="text-sm">{t(isOwnProfile ? "posts.profileEmptyOwn" : "posts.profileEmptyTitle")}</p>
+                {isOwnProfile ? <PublishButton className="mx-auto mt-4 w-auto px-6" /> : null}
             </div>
         );
     }

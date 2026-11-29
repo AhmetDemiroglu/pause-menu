@@ -117,6 +117,7 @@ export const enUSMessages = {
         agenda: "Release Calendar",
         news: "Gaming News",
         aiClub: "AI Club",
+        publishPost: "Create Post",
         lists: "Discover lists",
         myLists: "My lists",
         messages: "Messages",
@@ -1614,6 +1615,7 @@ export const enUSMessages = {
         reviewOf: "Review of {game}",
     },
     posts: {
+        newTitle: "New post",
         placeholder: "What is happening?",
         share: "Share",
         reply: "Reply",
@@ -1642,6 +1644,7 @@ export const enUSMessages = {
         emptyTitle: "No posts yet.",
         emptyDescription: "Posts from people you follow will appear here.",
         profileEmptyTitle: "No posts shared yet.",
+        profileEmptyOwn: "You haven't shared any posts yet.",
         repliesTitle: "Replies",
         repliesEmpty: "No replies yet.",
         replyPlaceholder: "Write your reply",

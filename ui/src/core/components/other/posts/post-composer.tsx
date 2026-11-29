@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { trackAction } from "@/core/lib/site-analytics";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { BarChart3, Image as ImageIcon, Loader2, X } from "lucide-react";
 
@@ -31,6 +31,7 @@ import {
     type Post,
 } from "@/models/post/post.model";
 import { isAiConsentDeclined } from "@/core/lib/ai-consent-bridge";
+import { emitPostCreated } from "@/core/lib/post-created-bus";
 
 /**
  * Caret'in solunda yazilmakta olan "@..." parcasi. Oyun ve liste adlari BOSLUK
@@ -64,6 +65,8 @@ interface PostComposerProps {
     placeholder?: string;
     autoFocus?: boolean;
     onCreated?: (post: Post) => void;
+    /** Kaybolacak bir taslak var mi? Pencere icinde kullanilirken yanlislikla kapatmayi onler. */
+    onDirtyChange?: (dirty: boolean) => void;
     className?: string;
 }
 
@@ -83,9 +86,11 @@ export function PostComposer({
     placeholder,
     autoFocus,
     onCreated,
+    onDirtyChange,
     className,
 }: PostComposerProps) {
     const t = useI18n();
+    const queryClient = useQueryClient();
     const { user, isAuthenticated } = useAuth();
 
     const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
@@ -123,6 +128,11 @@ export function PostComposer({
     const hasPoll = poll !== null && poll.options.filter((o) => o.trim()).length >= POLL_MIN_OPTIONS;
     const canSubmit =
         isAuthenticated && !isOverLimit && (value.trim().length > 0 || images.length > 0 || hasPoll);
+
+    const isDirty = value.trim().length > 0 || images.length > 0 || poll !== null;
+    React.useEffect(() => {
+        onDirtyChange?.(isDirty);
+    }, [isDirty, onDirtyChange]);
 
     const closeSuggestions = React.useCallback(() => {
         anchorRef.current = null;
@@ -195,6 +205,11 @@ export function PostComposer({
             setImages([]);
             setPoll(null);
             toast.success(parentPostId ? t("posts.replySent") : t("posts.created"));
+            // Acik listeler (akis, profil) gonderiyi sunucuyu beklemeden gorur; profildeki sayi tazelenir.
+            if (!parentPostId) {
+                emitPostCreated(post);
+                void queryClient.invalidateQueries({ queryKey: ["profile", post.author.username] });
+            }
             onCreated?.(post);
         },
         onError: (error: Error) => {
@@ -233,7 +248,10 @@ export function PostComposer({
     if (!isAuthenticated) return null;
 
     return (
-        <div className={cn("rounded-xl border border-border/50 bg-card/50 p-4", className)}>
+        <div
+            data-composer-mention-open={isOpen && suggestions.length > 0}
+            className={cn("rounded-xl border border-border/50 bg-card/50 p-4", className)}
+        >
             <div className="flex items-start gap-3">
                 <Avatar className="h-9 w-9 shrink-0">
                     <AvatarImage src={getImageUrl(user?.profileImageUrl ?? "")} alt={user?.username ?? ""} />

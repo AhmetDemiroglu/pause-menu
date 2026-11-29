@@ -23,6 +23,8 @@ interface ScreenWrapperProps {
    * (çift-geri olmaması için); tab navigator'a kayıtlı düz ekranlarda bu jest devreye girer.
    */
   swipeBackEnabled?: boolean;
+  /** Geri jestinin basladigi sol dilim (px). Verilmezse ekranin %30'u. */
+  swipeBackEdgeWidth?: number;
 }
 
 export function ScreenWrapper({
@@ -32,6 +34,7 @@ export function ScreenWrapper({
   edges,
   style,
   swipeBackEnabled = true,
+  swipeBackEdgeWidth,
 }: ScreenWrapperProps) {
   const { colors } = useTheme();
 
@@ -50,14 +53,14 @@ export function ScreenWrapper({
     }
     return (
       <SafeAreaView {...safeAreaProps}>
-        <SwipeBackEdge enabled={swipeBackEnabled}>{children}</SwipeBackEdge>
+        <SwipeBackEdge enabled={swipeBackEnabled} edgeWidth={swipeBackEdgeWidth}>{children}</SwipeBackEdge>
       </SafeAreaView>
     );
   }
 
   return (
     <View style={[containerStyle, style]}>
-      <SwipeBackEdge enabled={swipeBackEnabled}>{children}</SwipeBackEdge>
+      <SwipeBackEdge enabled={swipeBackEnabled} edgeWidth={swipeBackEdgeWidth}>{children}</SwipeBackEdge>
     </View>
   );
 }

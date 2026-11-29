@@ -30,6 +30,7 @@ import { useLocale } from '@/src/hooks/use-locale';
 import { useAuth } from '@/src/hooks/use-auth';
 import { Avatar } from '@/src/components/common/Avatar';
 import { useShell, SIDEBAR_WIDTH } from '@/src/contexts/shell-context';
+import { ComposeFab, COMPOSE_FAB_SIZE } from '@/src/components/common/ComposeFab';
 import { SegmentedTabs } from '@/src/components/common/SegmentedTabs';
 import { FeedCard } from '@/src/components/home/FeedCard';
 import { HomePanProvider } from '@/src/components/home/HorizontalScrollGuard';
@@ -57,9 +58,6 @@ const TAB_ORDER: TabKey[] = ['discover', 'posts', 'reviews'];
 
 const PAGE_SIZE = 10;
 const FAB_VISIBLE_OFFSET = 1200;
-// Yeni gonderi FAB'i; uygulamadaki diger FAB'larla ayni olcu
-// (lists.tsx, messages/index.tsx).
-const COMPOSE_FAB_SIZE = 56;
 // Hızlı flick eşiği; mesafe eşiği ekran genişliğine oranla hesaplanır.
 const COMMIT_VELOCITY = 650;
 const COMMIT_RATIO = 0.3;
@@ -893,20 +891,7 @@ export function TabbedActivityFeed({ header, onRefreshHome, refreshingHome, cont
             Boylece "yeni gonderi" birincil eylem olarak basparmagin dogal
             noktasinda kaliyor.
         */}
-        <Pressable
-          onPress={() => {
-            haptics.impactLight();
-            router.push('/posts/new' as never);
-          }}
-          style={[
-            styles.composeFab,
-            { backgroundColor: colors.primary, bottom: contentPaddingBottom + Spacing.md },
-            Shadows.lg,
-          ]}
-          accessibilityLabel={messages.posts.newTitle}
-        >
-          <Ionicons name="add" size={26} color="#ffffff" />
-        </Pressable>
+        <ComposeFab bottom={contentPaddingBottom + Spacing.md} />
 
         {fabVisible ? (
           <Pressable
@@ -1046,15 +1031,6 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 21,
     borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  composeFab: {
-    position: 'absolute',
-    right: Spacing.lg,
-    width: COMPOSE_FAB_SIZE,
-    height: COMPOSE_FAB_SIZE,
-    borderRadius: COMPOSE_FAB_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },

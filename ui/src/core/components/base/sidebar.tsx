@@ -28,6 +28,7 @@ import {
 import { toast } from "sonner";
 
 import { BrandLogo } from "@core/components/base/brand-logo";
+import { PublishButton } from "@core/components/base/publish-button";
 import { useAuth } from "@core/hooks/use-auth";
 import { useSidebar } from "@/core/contexts/sidebar-context";
 import { useNavigationData } from "@/core/hooks/use-navigation-data";
@@ -178,6 +179,13 @@ function SidebarInner({ isMobile }: { isMobile: boolean }) {
                     />
                 )}
 
+                {/* Gonderi Yayinla: gezinme listesinin hemen altinda, her sayfada gorunur. */}
+                {isAuthenticated && (
+                    <div className="pt-2">
+                        <PublishButton collapsed={collapsed} onBeforeOpen={onLinkClick} />
+                    </div>
+                )}
+
                 {/* ── Admin (yalniz mobil cekmece) ──────────────────────────
                     Masaustunde mesajlar ust cubukta (MessagesMenu), admin paneli kullanici menusunde:
                     menuye sayfa eklendikce cubuk kucuk ekranda (673 px) kaymasin. */}
@@ -214,7 +222,7 @@ function SidebarInner({ isMobile }: { isMobile: boolean }) {
                 )}
 
                 {/* Theme & Language Controls - separated to prevent interference */}
-                <div className={`flex items-center border-b border-border/40 ${collapsed ? "flex-col gap-3 px-2 py-3" : "justify-between px-4 py-3"}`}>
+                <div className={`flex items-center border-b border-border/40 ${collapsed ? "flex-col gap-1.5 px-2 py-2" : "justify-between px-4 py-3"}`}>
                     <div className="shrink-0">
                         <ThemeToggleButton />
                     </div>
@@ -225,7 +233,7 @@ function SidebarInner({ isMobile }: { isMobile: boolean }) {
 
                 {/* User Card / Login */}
                 {isAuthenticated && user ? (
-                    <div className={`${collapsed ? "px-2 py-3" : "px-3 py-3"}`}>
+                    <div className={`${collapsed ? "px-2 py-1.5" : "px-3 py-3"}`}>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <button

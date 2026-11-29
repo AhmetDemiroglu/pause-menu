@@ -70,7 +70,8 @@ export default function ProfileContent({ username, initialProfile = null }: Prof
     // reviews, lists, followers) besleniyordu ve engelleyen kullanicinin butun akisi
     // gorunuyordu. Sunucu tarafi da ayrica kapatildi; bu, arayuz tarafindaki kapi.
     const isBlockRelationship = Boolean(profile.isBlockedByMe || profile.isBlockingMe);
-    const hasPosts = (profile.postCount ?? 0) > 0;
+    // Kendi profilinde sekme her zaman var (bos durumda "Gonderi Yayinla"); baskasinda gonderisi yoksa cizilmez.
+    const showPosts = isOwnProfile || (profile.postCount ?? 0) > 0;
 
     if (isBlockRelationship && !isOwnProfile) {
         return (
@@ -95,18 +96,19 @@ export default function ProfileContent({ username, initialProfile = null }: Prof
                             <span className="font-semibold">{t("profileTabs.overview")}</span>
                         </TabsTrigger>
 
-                        {/* 2. GÖNDERİLER - gonderisi yoksa sekme hic cizilmez.
-                            Sayi sunucudan okuyucunun gorebildigi haliyle geliyor. */}
-                        {hasPosts && (
+                        {/* 2. GÖNDERİLER - sayi sunucudan okuyucunun gorebildigi haliyle geliyor. */}
+                        {showPosts && (
                             <TabsTrigger
                                 value="posts"
                                 className="cursor-pointer group relative flex items-center gap-2 h-full rounded-none border-b-2 border-transparent px-6 text-muted-foreground transition-all hover:text-fuchsia-600 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-950/20 data-[state=active]:border-fuchsia-500 data-[state=active]:text-fuchsia-600 dark:data-[state=active]:text-fuchsia-400 data-[state=active]:bg-fuchsia-50 dark:data-[state=active]:bg-fuchsia-950/30"
                             >
                                 <MessageSquare className="h-4 w-4" />
                                 <span className="font-semibold">{t("profileTabs.posts")}</span>
-                                <span className="ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-md bg-muted px-1.5 text-[11px] font-bold group-data-[state=active]:bg-fuchsia-100 group-data-[state=active]:text-fuchsia-700 dark:group-data-[state=active]:bg-fuchsia-900/40 dark:group-data-[state=active]:text-fuchsia-300">
-                                    {profile.postCount}
-                                </span>
+                                {(profile.postCount ?? 0) > 0 && (
+                                    <span className="ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-md bg-muted px-1.5 text-[11px] font-bold group-data-[state=active]:bg-fuchsia-100 group-data-[state=active]:text-fuchsia-700 dark:group-data-[state=active]:bg-fuchsia-900/40 dark:group-data-[state=active]:text-fuchsia-300">
+                                        {profile.postCount}
+                                    </span>
+                                )}
                             </TabsTrigger>
                         )}
 
@@ -153,9 +155,9 @@ export default function ProfileContent({ username, initialProfile = null }: Prof
                         <ProfileOverview username={profile.username} />
                     </TabsContent>
 
-                    {hasPosts && (
+                    {showPosts && (
                         <TabsContent value="posts" className="mt-0 mb-1 animate-in fade-in-50 slide-in-from-bottom-2 duration-300">
-                            <ProfilePosts username={profile.username} />
+                            <ProfilePosts username={profile.username} isOwnProfile={isOwnProfile} />
                         </TabsContent>
                     )}
 

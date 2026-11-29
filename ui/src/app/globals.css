@@ -531,6 +531,51 @@ html[data-sidebar="open"] [data-collapsed="true"] {
     transition-delay: 100ms;
 }
 
+/* Primary action in the sidebar. Text sits on the pink part of the sweep so white stays readable;
+   the orange only warms the far end. The light band crosses once per hover. */
+.publish-cta {
+    background-image: linear-gradient(105deg, var(--primary) 0%, var(--primary) 52%, var(--chart-2) 135%);
+    box-shadow:
+        inset 0 1px 0 oklch(1 0 0 / 28%),
+        inset 0 -1px 0 oklch(0 0 0 / 14%),
+        0 6px 18px -8px color-mix(in oklab, var(--primary) 70%, transparent);
+    transition:
+        box-shadow 250ms ease,
+        transform 250ms ease,
+        filter 250ms ease;
+}
+.publish-cta::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 30%, oklch(1 0 0 / 38%) 50%, transparent 70%);
+    transform: translateX(-110%);
+    pointer-events: none;
+}
+.publish-cta:hover {
+    filter: brightness(1.05);
+    box-shadow:
+        inset 0 1px 0 oklch(1 0 0 / 34%),
+        inset 0 -1px 0 oklch(0 0 0 / 14%),
+        0 10px 26px -8px color-mix(in oklab, var(--primary) 85%, transparent);
+}
+.publish-cta:hover::before {
+    transform: translateX(110%);
+    transition: transform 700ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.publish-cta:active {
+    transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+    .publish-cta,
+    .publish-cta:hover::before {
+        transition: none;
+    }
+    .publish-cta:hover::before {
+        transform: translateX(-110%);
+    }
+}
+
 /* Topbar: an elastic band that tears off the walls, followed by a quiet glass capsule.
    Surface clips live on the layers themselves to preserve backdrop sampling.
    Glass follows the approved lens recipe: clear tint, thin blur, refraction only at the rim. */
