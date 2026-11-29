@@ -1,4 +1,4 @@
-import { AboutView } from "@/core/components/other/public/about-view";
+import { AboutView } from "@/core/components/other/public/about/about-view";
 import { staticPageMetadata } from "@/core/seo/page-metadata";
 import { resolveLocaleFromParams } from "@/i18n/server";
 import { seoCopy } from "@/core/seo/copy";

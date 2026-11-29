@@ -1,0 +1,442 @@
+/* Hakkimizda sayfasi. Kaydirmaya bagli hareket animation-timeline ile; desteklemeyen tarayicida ve
+   azaltilmis harekette her sey yerinde ve gorunur durur. Bolumler overflow-clip kullanir: overflow-hidden
+   kaydirma kabi sayilir ve view() zaman cizelgesini kendi uzerine alirdi. */
+
+/* ---------- Pause cubuklari ---------- */
+.ab-bar {
+    display: block;
+    width: 4.6rem;
+    height: 15rem;
+    border-radius: 1.5rem;
+    box-shadow:
+        inset 0 2px 0 rgb(255 255 255 / 35%),
+        0 34px 70px -24px rgb(255 46 136 / 60%);
+    transform-origin: center;
+}
+.ab-bar-a {
+    background: linear-gradient(180deg, #ff2e88 0%, #b026c9 55%, #5b0fb0 100%);
+}
+.ab-bar-b {
+    background: linear-gradient(180deg, #ff8a1f 0%, #ff2e88 50%, #3b0a9e 100%);
+}
+@media (min-width: 64rem) {
+    .ab-bar {
+        width: 5.6rem;
+        height: 18.5rem;
+    }
+}
+.ab-pause .ab-bar {
+    animation: ab-breathe 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+.ab-pause .ab-bar-b {
+    animation-delay: -1.3s;
+}
+.ab-pause:active .ab-bar {
+    scale: 0.94;
+}
+.ab-bar {
+    transition: scale 180ms ease;
+}
+@keyframes ab-breathe {
+    from {
+        transform: scaleY(1) translateY(0);
+    }
+    to {
+        transform: scaleY(0.88) translateY(-2%);
+    }
+}
+
+/* ---------- Derinlik ve yuzme ---------- */
+.ab-depth {
+    transform: translate3d(calc(var(--mx, 0) * var(--d) * 1px), calc(var(--my, 0) * var(--d) * 1px), 0);
+    transition: transform 400ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.ab-float {
+    animation: ab-float 5.5s ease-in-out infinite alternate;
+}
+@keyframes ab-float {
+    from {
+        transform: translateY(-8px) rotate(-1.5deg);
+    }
+    to {
+        transform: translateY(10px) rotate(1.5deg);
+    }
+}
+.ab-hero[data-paused="true"] :is(.ab-float, .ab-bar) {
+    animation-play-state: paused;
+}
+
+/* ---------- Kayan serit ---------- */
+.ab-marquee {
+    mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
+}
+.ab-marquee-track {
+    animation: ab-marquee 34s linear infinite;
+}
+.ab-marquee:hover .ab-marquee-track {
+    animation-play-state: paused;
+}
+@keyframes ab-marquee {
+    to {
+        transform: translateX(-33.3333%);
+    }
+}
+.ab-outline {
+    color: transparent;
+    -webkit-text-stroke: 1.5px color-mix(in oklab, var(--foreground) 45%, transparent);
+}
+
+/* ---------- Ozellik sahneleri ---------- */
+/* Dar ekranda sahne kutusu kucuk: icerik oranini koruyarak sigsin. */
+@media (max-width: 39.99rem) {
+    .ab-scene > * {
+        transform: scale(0.85);
+    }
+}
+.ab-stage {
+    opacity: 0;
+    transform: translateY(28px) scale(0.96);
+    transition:
+        opacity 500ms ease,
+        transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
+}
+.ab-stage.is-active {
+    opacity: 1;
+    transform: none;
+}
+.ab-tile {
+    animation: ab-tile 3.6s ease-in-out infinite;
+    animation-delay: calc(var(--i) * 0.6s);
+}
+@keyframes ab-tile {
+    0%,
+    20%,
+    100% {
+        transform: none;
+        filter: saturate(0.75) brightness(0.75);
+    }
+    10% {
+        transform: scale(1.07);
+        filter: none;
+    }
+}
+.ab-lens {
+    animation: ab-lens 3.6s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+@keyframes ab-lens {
+    0%,
+    100% {
+        left: 8%;
+        top: 12%;
+    }
+    17% {
+        left: 41%;
+        top: 12%;
+    }
+    34% {
+        left: 74%;
+        top: 12%;
+    }
+    50% {
+        left: 8%;
+        top: 62%;
+    }
+    67% {
+        left: 41%;
+        top: 62%;
+    }
+    84% {
+        left: 74%;
+        top: 62%;
+    }
+}
+.ab-score {
+    animation: ab-pop 3s cubic-bezier(0.2, 1.4, 0.4, 1) infinite;
+}
+.ab-star {
+    animation: ab-pop 3s cubic-bezier(0.2, 1.6, 0.4, 1) infinite;
+    animation-delay: calc(0.15s + var(--i) * 0.13s);
+}
+@keyframes ab-pop {
+    0% {
+        opacity: 0;
+        transform: scale(0.2);
+    }
+    14%,
+    86% {
+        opacity: 1;
+        transform: none;
+    }
+    100% {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+}
+.ab-line {
+    transform-origin: left;
+    animation: ab-grow 3s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+    animation-delay: calc(0.7s + var(--i) * 0.18s);
+}
+.ab-poll {
+    transform-origin: left;
+    animation: ab-grow 3.4s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+    animation-delay: calc(var(--i) * 0.25s);
+}
+@keyframes ab-grow {
+    0% {
+        transform: scaleX(0);
+    }
+    35%,
+    88% {
+        transform: none;
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+.ab-row {
+    animation: ab-row 3.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+    animation-delay: calc(var(--i) * 0.16s);
+}
+@keyframes ab-row {
+    0% {
+        opacity: 0;
+        transform: translateX(60px);
+    }
+    16%,
+    86% {
+        opacity: 1;
+        transform: none;
+    }
+    100% {
+        opacity: 0;
+        transform: translateX(-30px);
+    }
+}
+.ab-check {
+    animation: ab-pop 3.6s cubic-bezier(0.2, 1.6, 0.4, 1) infinite;
+    animation-delay: calc(0.5s + var(--i) * 0.16s);
+}
+.ab-play {
+    animation: ab-pulse 1.7s ease-in-out infinite;
+}
+.ab-heart {
+    animation: ab-pulse 1.1s ease-in-out infinite;
+}
+@keyframes ab-pulse {
+    50% {
+        transform: scale(1.14);
+    }
+}
+.ab-progress {
+    transform-origin: left;
+    animation: ab-progress 4s linear infinite;
+}
+@keyframes ab-progress {
+    from {
+        transform: scaleX(0);
+    }
+}
+.ab-link {
+    stroke-dasharray: 1;
+    animation: ab-draw 3.6s ease-in-out infinite;
+    animation-delay: calc(var(--i) * 0.22s);
+}
+@keyframes ab-draw {
+    0% {
+        stroke-dashoffset: 1;
+    }
+    30%,
+    88% {
+        stroke-dashoffset: 0;
+        opacity: 1;
+    }
+    100% {
+        stroke-dashoffset: 0;
+        opacity: 0;
+    }
+}
+.ab-node {
+    animation: ab-node 3.6s cubic-bezier(0.2, 1.5, 0.4, 1) infinite;
+    animation-delay: calc(var(--i) * 0.2s);
+}
+@keyframes ab-node {
+    0%,
+    100% {
+        scale: 0.86;
+    }
+    25%,
+    80% {
+        scale: 1;
+    }
+}
+.ab-bubble {
+    transform-origin: left bottom;
+    animation: ab-pop 3.6s cubic-bezier(0.2, 1.5, 0.4, 1) infinite;
+    animation-delay: 1s;
+}
+.ab-typing {
+    animation: ab-typing 900ms ease-in-out infinite;
+    animation-delay: calc(var(--i) * 150ms);
+}
+@keyframes ab-typing {
+    40% {
+        transform: translateY(-5px);
+    }
+}
+.ab-day {
+    animation: ab-day 4.2s ease-out infinite;
+    animation-delay: calc(var(--i) * 45ms);
+}
+@keyframes ab-day {
+    0% {
+        opacity: 0;
+        transform: rotateX(80deg);
+    }
+    14%,
+    92% {
+        opacity: 1;
+        transform: none;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+.ab-day-hot {
+    box-shadow: 0 8px 22px -8px rgb(255 46 136 / 80%);
+}
+.ab-ring {
+    stroke-dasharray: 1;
+    animation: ab-ring 3.6s cubic-bezier(0.5, 0, 0.2, 1) infinite;
+}
+@keyframes ab-ring {
+    0% {
+        stroke-dashoffset: 1;
+    }
+    70%,
+    100% {
+        stroke-dashoffset: 0;
+    }
+}
+.ab-trophy {
+    animation: ab-trophy 3.6s cubic-bezier(0.2, 1.5, 0.4, 1) infinite;
+}
+@keyframes ab-trophy {
+    0%,
+    62%,
+    100% {
+        transform: none;
+    }
+    74% {
+        transform: scale(1.22) rotate(-7deg);
+    }
+}
+.ab-spark {
+    opacity: 0;
+    animation: ab-spark 3.6s ease-out infinite;
+}
+@keyframes ab-spark {
+    0%,
+    66% {
+        opacity: 0;
+        transform: rotate(var(--a)) translateX(30px);
+    }
+    72% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: rotate(var(--a)) translateX(170px);
+    }
+}
+
+/* ---------- Kaydirmaya bagli hareket ---------- */
+@supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+        .ab-drift {
+            animation: ab-drift linear both;
+            animation-timeline: view();
+            animation-range: cover;
+        }
+        @keyframes ab-drift {
+            from {
+                transform: translateY(var(--from));
+            }
+            to {
+                transform: translateY(var(--to));
+            }
+        }
+        /* Hero ilk ekranda: kayma 0'dan baslar, yalniz sayfa inerken uzaklasir. */
+        .ab-hero .ab-drift {
+            animation-range: exit -20% exit 100%;
+        }
+        .ab-hero .ab-drift {
+            --from: 0px !important;
+        }
+        .ab-rise {
+            animation: ab-rise linear both;
+            animation-timeline: view();
+            animation-range: entry calc(5% + var(--i, 0) * 12%) entry calc(75% + var(--i, 0) * 12%);
+        }
+        @keyframes ab-rise {
+            from {
+                opacity: 0;
+                transform: translateY(46px);
+            }
+        }
+        .ab-story {
+            view-timeline: --ab-story block;
+        }
+        .ab-word {
+            animation: ab-word linear both;
+            animation-timeline: --ab-story;
+            animation-range: cover calc(18% + var(--p) * 38%) cover calc(26% + var(--p) * 38%);
+        }
+        @keyframes ab-word {
+            from {
+                opacity: 0.16;
+            }
+        }
+        .ab-talk {
+            transform-origin: left bottom;
+            animation: ab-talk linear both;
+            animation-timeline: view();
+            animation-range: entry 20% cover 32%;
+        }
+        @keyframes ab-talk {
+            from {
+                opacity: 0;
+                scale: 0.8;
+            }
+        }
+        .ab-path {
+            stroke-dasharray: 1;
+            animation: ab-path linear both;
+            animation-timeline: view();
+            animation-range: entry 60% cover 45%;
+        }
+        @keyframes ab-path {
+            from {
+                stroke-dashoffset: 1;
+            }
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [class*="ab-"] {
+        animation: none !important;
+    }
+    .ab-spark,
+    .ab-bubble {
+        opacity: 1;
+    }
+    .ab-depth {
+        transform: none;
+    }
+}

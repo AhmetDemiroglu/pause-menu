@@ -9,7 +9,7 @@ type Screen = "home" | "game" | "aibots";
  * hydration farki olmaz. Gizli (display:none) lazy gorsel hic indirilmez.
  * Gorseller 400 px genis; telefon en fazla 220 px, ekran ~206 px: DPR 2'de ~1.9x, net kalir.
  */
-function PhoneShot({ screen, lang, alt, className }: { screen: Screen; lang: "tr" | "en"; alt: string; className?: string }) {
+export function PhoneShot({ screen, lang, alt, className }: { screen: Screen; lang: "tr" | "en"; alt: string; className?: string }) {
     return (
         <div className={cn("relative rounded-[2.2rem] bg-zinc-900 p-[7px] shadow-[0_30px_70px_-20px_rgba(20,16,31,0.55)] ring-1 ring-white/10 dark:shadow-[0_30px_70px_-20px_rgba(0,0,0,0.9)]", className)}>
             <div className="absolute left-1/2 top-[11px] z-20 h-[14px] w-[58px] -translate-x-1/2 rounded-full bg-black" />

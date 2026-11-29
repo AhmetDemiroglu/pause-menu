@@ -3,6 +3,7 @@
 import { Gamepad2, ListChecks, Star, Users, MessageCircle, Trophy } from "lucide-react";
 import { AppDownloadCTA } from "@core/components/other/public/app-cta";
 import { useCurrentLocale } from "@/core/contexts/locale-context";
+import { BrandTagline } from "@core/components/base/brand-tagline";
 import { BrandScriptLogo } from "@core/components/base/brand-script-logo";
 
 const ICONS = [Gamepad2, ListChecks, Star, Users, MessageCircle, Trophy];
@@ -11,7 +12,6 @@ const COLORS = ["text-orange-600 dark:text-orange-400", "text-violet-600 dark:te
 const COPY = {
     "en-US": {
         badge: "Early access",
-        titleLine: "Press pause. Find your people.",
         subtitle: "A social platform for gamers. Discover games, build lists, rate, and follow the community. All in one place.",
         footer: "© 2026 Pause Menu. Built for gamers.",
         features: [
@@ -25,7 +25,6 @@ const COPY = {
     },
     tr: {
         badge: "Erken erişim",
-        titleLine: "Mola ver. Ekibini bul.",
         subtitle: "Oyuncular için sosyal platform. Oyun keşfet, listeler oluştur, puanla ve topluluğu takip et. Hepsi tek yerde.",
         footer: "© 2026 Pause Menu. Oyuncular için üretildi.",
         features: [
@@ -56,7 +55,7 @@ export function MarketingView() {
                         <span className="sr-only">Pause Menu</span>
                         <BrandScriptLogo priority className="mx-auto h-16 md:h-24" />
                     </h1>
-                    <p className="mt-6 text-balance text-2xl font-extrabold tracking-tight text-[#14101F] md:text-4xl dark:text-white">{t.titleLine}</p>
+                    <BrandTagline className="mt-6 text-balance text-3xl md:text-5xl" />
                     <p className="mx-auto mt-5 max-w-2xl text-pretty text-base text-[#14101F]/70 md:text-lg dark:text-white/70">{t.subtitle}</p>
                 </div>
             </section>

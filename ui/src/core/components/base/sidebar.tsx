@@ -434,7 +434,7 @@ const NAV_TONES = {
     },
     brand: {
         active: "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/35",
-        idle: "bg-primary/[0.07] text-foreground ring-1 ring-inset ring-primary/20 hover:bg-primary/[0.13] hover:ring-primary/35",
+        idle: "bg-primary/[0.05] text-foreground ring-1 ring-inset ring-primary/10 hover:bg-primary/[0.1] hover:ring-primary/25",
     },
 } as const;
 

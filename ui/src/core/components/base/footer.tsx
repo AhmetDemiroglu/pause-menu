@@ -3,23 +3,13 @@
 import { EmailOff } from "@core/components/base/email-off";
 import Link from "next/link";
 import { Mail } from "lucide-react";
-import { The_Girl_Next_Door } from "next/font/google";
 import { FaInstagram, FaXTwitter } from "react-icons/fa6";
+import { BrandTagline } from "@core/components/base/brand-tagline";
 import { BrandLogo } from "@core/components/base/brand-logo";
 import { SOCIAL_PROFILES } from "@/core/seo/site";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { buildLocalizedPathname } from "@/i18n/config";
 import { APP_STORE_URL, GOOGLE_PLAY_URL } from "@/core/lib/store-links";
-
-// Yalnızca footer'daki dekoratif slogan için. preload:false olmadan next/font bunu <head>'e
-// preload olarak koyuyor ve LCP ile öncelik yarışıyordu; footer ekranın çok altında.
-// latin-ext sart: yoksa Turkce ı/İ/ş/ğ glifleri yedek fonttan gelip bozuk gorunuyor.
-const font = The_Girl_Next_Door({
-    subsets: ["latin", "latin-ext"],
-    weight: ["400"],
-    display: "swap",
-    preload: false,
-});
 
 export function Footer() {
     const t = useI18n();
@@ -35,7 +25,7 @@ export function Footer() {
                                 <Link href={buildLocalizedPathname("/", locale)} className="group flex w-fit cursor-pointer items-center gap-2.5">
                                     <BrandLogo className="h-5 transition-transform group-hover:scale-105" />
                                 </Link>
-                                <p className={`text-lg font-medium tracking-tight text-foreground/40 ${font.className}`}>{t("footer.tagline")}</p>
+                                <BrandTagline className="text-xl" />
                                 <p className="text-[11px] uppercase tracking-wide text-muted-foreground/30">{t("footer.version")}</p>
                             </div>
                             <div className="grid grid-cols-2 gap-8 sm:grid-cols-4 md:gap-12 lg:gap-16">
