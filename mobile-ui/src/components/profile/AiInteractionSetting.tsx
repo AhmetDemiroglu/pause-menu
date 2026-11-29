@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
 import { updateAiInteraction } from '@/src/api/profile';
+import { AiPreferences } from '@/src/components/profile/AiPreferences';
 import { useAiConsent } from '@/src/components/ai/AiConsentProvider';
 import { useConfirm } from '@/src/components/common/ConfirmDialog';
 import { useToast } from '@/src/components/common/Toast';
@@ -114,6 +115,7 @@ export function AiInteractionSetting({ variant = 'card', style }: AiInteractionS
       {variant === 'card' && isOn ? (
         <Text style={[styles.note, { color: colors.textSecondary, marginTop: 4 }]}>{m.revokeHint}</Text>
       ) : null}
+      {variant === 'card' && isOn ? <AiPreferences profile={profile} /> : null}
     </View>
   );
 }

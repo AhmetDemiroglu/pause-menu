@@ -7,6 +7,7 @@ import type {
   UpdateMessageSettingDto,
   UpdateAiInteractionDto,
   AiConsentDto,
+  AiPreferencesDto,
   PublicProfile,
 } from '../models/profile';
 import type { PostReplyPermissionSetting, PostVisibilitySetting } from '../models/post';
@@ -65,6 +66,12 @@ export const updateMessageSetting = async (
 /** "AI hesaplarla etkilesim" ayarini KAPATIR (riza geri alma). Botlarin takibi de kalkar. */
 export const updateAiInteraction = async (data: UpdateAiInteractionDto) => {
   return axiosInstance.put('/profile/me/ai-interaction', data);
+};
+
+/** Botlarin mesaj, yanit, takip ve begeni izinleri; guncel profili dondurur. */
+export const updateAiPreferences = async (data: AiPreferencesDto): Promise<Profile> => {
+  const response = await axiosInstance.put<Profile>('/profile/me/ai-preferences', data);
+  return response.data;
 };
 
 /** AI etkilesimi acik riza onayi; guncel profili dondurur. */

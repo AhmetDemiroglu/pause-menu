@@ -4,6 +4,8 @@ import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getMessageThread, sendMessage } from "@/api/messages/messages.api";
 import { getProfileByUsername } from "@/api/profile/profile.api";
+import { AiInteractionLevel } from "@/models/profile/profile.model";
+import { useAiConsent } from "@/core/components/other/ai-consent";
 import { AiInteractionSetting } from "@/core/components/other/ai-interaction-setting";
 import { MessageDto, MessageForCreationDto } from "@/models/messages/message.model";
 import { Button } from "@core/components/ui/button";
@@ -48,6 +50,9 @@ export default function MessageThreadPage() {
         staleTime: 60 * 1000,
     });
     const aiBlockReason = partnerProfile?.isAiAgent ? (partnerProfile.aiInteractionBlockReason ?? null) : null;
+    const { profile: myProfile } = useAiConsent();
+    // Kullanici bot mesajlarini kendi ayarinda kapatti: sunucu da gonderimi reddeder.
+    const botMessagesOff = partnerProfile?.isAiAgent === true && !aiBlockReason && myProfile?.aiMessageLevel === AiInteractionLevel.Off;
 
     useEffect(() => {
         if (!username || connectionStatus !== "connected") return;
@@ -274,6 +279,7 @@ export default function MessageThreadPage() {
                 <div className="shrink-0 border-t border-border/40 px-4 pt-3">
                     <p className="mb-2 text-[11px] text-muted-foreground">{t("ai.aboutAgent")}</p>
                     {aiBlockReason ? <AiInteractionSetting variant="compact" /> : null}
+                    {botMessagesOff ? <p className="mb-2 text-xs font-medium">{t("ai.messagesOffNote")}</p> : null}
                 </div>
             ) : null}
 
@@ -292,11 +298,11 @@ export default function MessageThreadPage() {
                         }}
                         className="min-h-10 max-h-32 resize-none rounded-xl border-border/40 bg-background/50 text-sm"
                         rows={1}
-                        disabled={aiBlockReason === "underage"}
+                        disabled={aiBlockReason === "underage" || botMessagesOff}
                     />
                     <Button
                         onClick={handleSend}
-                        disabled={aiBlockReason === "underage" || !messageContent.trim() || sendMutation.isPending}
+                        disabled={aiBlockReason === "underage" || botMessagesOff || !messageContent.trim() || sendMutation.isPending}
                         size="icon"
                         className="h-10 w-10 shrink-0 rounded-xl"
                     >

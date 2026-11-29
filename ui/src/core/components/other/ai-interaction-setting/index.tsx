@@ -6,6 +6,7 @@ import { Bot } from "lucide-react";
 import { toast } from "sonner";
 
 import { updateAiInteraction } from "@/api/profile/profile.api";
+import { AiPreferences } from "./ai-preferences";
 import { useAiConsent } from "@/core/components/other/ai-consent";
 import {
     AlertDialog,
@@ -107,6 +108,8 @@ export function AiInteractionSetting({ className, variant = "card" }: AiInteract
             </div>
             {note ? <p className="mt-2 text-xs text-muted-foreground">{note}</p> : null}
             {variant === "card" && isOn ? <p className="mt-1 text-xs text-muted-foreground">{t("ai.revokeHint")}</p> : null}
+
+            {variant === "card" && isOn ? <AiPreferences profile={profile} /> : null}
 
             <AlertDialog open={confirmOff} onOpenChange={setConfirmOff}>
                 <AlertDialogContent>

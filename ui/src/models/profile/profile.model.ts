@@ -26,6 +26,26 @@ export interface Profile {
     aiConsentAt?: string | null;
     /** Kendi AI etkilesim engeli: null (serbest) | "needsBirthDate" | "underage" | "consentRequired". */
     aiInteractionBlockReason?: AiInteractionBlockReason | null;
+    /** Acik etkilesimin sinirlari (yalnizca kendi profili). Eski sunucuda gelmez. */
+    aiMessageLevel?: AiInteractionLevel | null;
+    aiReplyLevel?: AiInteractionLevel | null;
+    aiFollowEnabled?: boolean | null;
+    aiLikeEnabled?: boolean | null;
+}
+
+/** Botlar bir kanalda ne zaman yazabilir (sunucu AiInteractionLevel aynasi). */
+export enum AiInteractionLevel {
+    Anytime = 0,
+    OnlyWhenIStart = 1,
+    Off = 2,
+}
+
+/** PUT /profile/me/ai-preferences. Gonderilmeyen alan degismez. */
+export interface AiPreferencesDto {
+    messageLevel?: AiInteractionLevel;
+    replyLevel?: AiInteractionLevel;
+    allowFollow?: boolean;
+    allowLike?: boolean;
 }
 
 /** Sunucu AiInteractionBlockReasons aynasi. */

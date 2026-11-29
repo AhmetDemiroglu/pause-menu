@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useContext } from 'react';
+import { useAiConsent } from '@/src/components/ai/AiConsentProvider';
+import { AiInteractionLevel } from '@/src/models/profile';
 import { AiInteractionSetting } from '@/src/components/profile/AiInteractionSetting';
 import { getProfileByUsername } from '@/src/api/profile';
 import {
@@ -74,6 +76,9 @@ export default function MessageThreadScreen() {
   });
   const partnerIsAi = !!partnerProfileQuery.data?.isAiAgent;
   const aiBlockReason = partnerIsAi ? (partnerProfileQuery.data?.aiInteractionBlockReason ?? null) : null;
+  const { profile: myProfile } = useAiConsent();
+  // Kullanici bot mesajlarini kendi ayarinda kapatti: sunucu da gonderimi reddeder.
+  const botMessagesOff = partnerIsAi && !aiBlockReason && myProfile?.aiMessageLevel === AiInteractionLevel.Off;
 
   const threadQuery = useQuery({
     queryKey: ['messageThread', username],
@@ -249,10 +254,11 @@ export default function MessageThreadScreen() {
           <View style={styles.aiNotice}>
             <Text style={[styles.securityText, { color: colors.textMuted }]}>{i18n.ai.aboutAgent}</Text>
             {aiBlockReason ? <AiInteractionSetting variant="compact" /> : null}
+            {botMessagesOff ? <Text style={[styles.securityText, { color: colors.text }]}>{i18n.ai.messagesOffNote}</Text> : null}
           </View>
         ) : null}
         {/* Riza eksikse gonderim sunucuda 403 alir, interceptor onay penceresini acar. */}
-        <ChatInput onSend={handleSend} disabled={aiBlockReason === 'underage' || sendMutation.isPending} />
+        <ChatInput onSend={handleSend} disabled={aiBlockReason === 'underage' || botMessagesOff || sendMutation.isPending} />
       </Animated.View>
     </ScreenWrapper>
   );

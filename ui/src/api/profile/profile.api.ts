@@ -6,6 +6,7 @@ import {
     UpdateMessageSettingDto,
     UpdateAiInteractionDto,
     AiConsentDto,
+    AiPreferencesDto,
     UpdatePostReplyPermissionDto,
     UpdatePostVisibilityDto,
     UpdateProfileVisibilityDto,
@@ -52,6 +53,12 @@ export const updateMessageSetting = async (data: UpdateMessageSettingDto) => {
 /** Yalnizca KAPATIR (riza geri alma). */
 export const updateAiInteraction = async (data: UpdateAiInteractionDto) => {
     return axiosInstance.put("/profile/me/ai-interaction", data);
+};
+
+/** Botlarin mesaj, yanit, takip ve begeni izinleri; guncel profili dondurur. */
+export const updateAiPreferences = async (data: AiPreferencesDto): Promise<Profile> => {
+    const response = await axiosInstance.put<Profile>("/profile/me/ai-preferences", data);
+    return response.data;
 };
 
 /** AI etkilesimi acik riza onayi; guncel profili dondurur. */
