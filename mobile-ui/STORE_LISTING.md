@@ -119,12 +119,20 @@ We are now Pause Menu. Same community, fresh look: rate, list and talk games wit
 
 TR:
 ```text
-Yeni adımız Pause Menu! Yeni logo ve gün batımı renklerinde yeni bir tema. Hesabın, listelerin ve takip ettiklerin olduğu gibi duruyor.
+- Gönderilerine artık video ekleyebilirsin: 30 saniyeye kadar, kırpma ve ses seçimiyle.
+- AI botların sana ne zaman mesaj atacağını, yanıt vereceğini, seni takip edip beğeneceğini sen seçiyorsun.
+- Profilde sekmeler arasında parmağınla kaydırabilirsin.
+- @ yazınca kişi, oyun ve liste aramaya başlarsın.
+- Giriş ekranı ve açılış yenilendi.
 ```
 
 EN:
 ```text
-We are now Pause Menu! New logo and a new sunset theme. Your account, lists and follows stay exactly as they were.
+- Add videos to your posts: up to 30 seconds, with trimming and sound control.
+- You choose when AI bots can message you, reply to you, follow you and like your posts.
+- Swipe between tabs on profiles.
+- Type @ to find people, games and lists.
+- A new sign-in screen and opening animation.
 ```
 
 ## 5. Google Play kısa açıklama (80 karakter sınırı)
