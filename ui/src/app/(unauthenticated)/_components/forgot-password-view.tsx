@@ -10,11 +10,11 @@ import { toast } from "sonner";
 import { Button } from "@/core/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/core/components/ui/form";
 import { Input } from "@/core/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/core/components/ui/card";
-import { X, Mail } from "lucide-react";
+import { Mail } from "lucide-react";
 import Link from "next/link";
 import { AxiosError } from "axios";
 import { useI18n } from "@/core/contexts/locale-context";
+import { AuthCard, authInputClass, authLinkClass, authSubmitClass } from "./auth-card";
 
 export function ForgotPasswordView() {
     const t = useI18n();
@@ -57,48 +57,41 @@ export function ForgotPasswordView() {
     }
 
     return (
-        <div className="flex items-center justify-center min-h-screen">
-            <Card className="w-[400px] relative">
-                <Link href="/login" aria-label={t("auth.backToLogin")}>
-                    <Button variant="ghost" size="icon" className="absolute top-4 right-4 h-6 w-6">
-                        <X className="h-4 w-4" />
-                    </Button>
+        <AuthCard
+            title={t("auth.forgotPasswordTitle")}
+            subtitle={t("auth.forgotPasswordCardDescription")}
+            closeHref="/login"
+            closeLabel={t("auth.backToLogin")}
+            footer={
+                <Link href="/login" className={authLinkClass}>
+                    {t("auth.backToLogin")}
                 </Link>
-                <CardHeader>
-                    <CardTitle>{t("auth.forgotPasswordTitle")}</CardTitle>
-                    <CardDescription>{t("auth.forgotPasswordCardDescription")}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <Form {...form}>
-                        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                            <FormField
-                                control={form.control}
-                                name="email"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>{t("auth.forgotPasswordEmailLabel")}</FormLabel>
-                                        <FormControl>
-                                            <div className="relative">
-                                                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                                <Input placeholder={t("auth.forgotPasswordEmailPlaceholder")} className="pl-10" {...field} />
-                                            </div>
-                                        </FormControl>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            <Button type="submit" className="w-full cursor-pointer" disabled={isPending}>
-                                {isPending ? t("auth.forgotPasswordSubmitPending") : t("auth.forgotPasswordSubmit")}
-                            </Button>
-                            <p className="text-center text-sm text-muted-foreground">
-                                <Link href="/login" className="underline font-bold underline-offset-4 hover:text-primary">
-                                    {t("auth.backToLogin")}
-                                </Link>
-                            </p>
-                        </form>
-                    </Form>
-                </CardContent>
-            </Card>
-        </div>
+            }
+        >
+            <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+                    <FormField
+                        control={form.control}
+                        name="email"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormLabel className="sr-only">{t("auth.forgotPasswordEmailLabel")}</FormLabel>
+                                <div className="auth-field">
+                                    <FormControl>
+                                        <Input className={authInputClass} placeholder={t("auth.forgotPasswordEmailLabel")} autoComplete="email" {...field} />
+                                    </FormControl>
+                                    <Mail aria-hidden />
+                                </div>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+
+                    <Button type="submit" className={authSubmitClass} disabled={isPending}>
+                        {isPending ? t("auth.forgotPasswordSubmitPending") : t("auth.forgotPasswordSubmit")}
+                    </Button>
+                </form>
+            </Form>
+        </AuthCard>
     );
 }

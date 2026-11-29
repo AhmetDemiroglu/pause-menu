@@ -1,0 +1,171 @@
+/* Logo acilisi. Iki yerde kullanilir: site acilisi (SiteIntro, ana sayfa) ve giris ekrani (AuthStage).
+   Zaman cizelgesi saniye: 0-0.9 cubuklar, 0.5-1.2 harfler. Sonrasi sahneye ozel. */
+
+.il-letter,
+.il-letter-still {
+    fill: var(--il-ink, #fbf6ea);
+}
+.il-letter {
+    transform: translateX(var(--dx));
+    animation: il-letter 0.62s cubic-bezier(0.16, 1, 0.3, 1) calc(0.52s + var(--i) * 0.04s) forwards;
+}
+@keyframes il-letter {
+    to {
+        transform: none;
+    }
+}
+
+.il-bar {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: il-bar 0.86s both;
+}
+.il-bar-a {
+    --shift: 44px;
+}
+.il-bar-b {
+    --shift: -44px;
+}
+/* Cizgi -> cubuk -> iki cubuk. Cubuk A ustte: B onun icinden cikar. */
+@keyframes il-bar {
+    0% {
+        transform: translateX(var(--shift)) scale(0.1, 0);
+        animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+    }
+    32% {
+        transform: translateX(var(--shift)) scale(0.1, 1);
+        animation-timing-function: cubic-bezier(0.4, 0, 0.1, 1);
+    }
+    52% {
+        transform: translateX(var(--shift)) scale(1.06, 0.95);
+        animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    78% {
+        transform: translateX(calc(var(--shift) * -0.2)) scale(0.97, 1.03);
+        animation-timing-function: ease-in-out;
+    }
+    100% {
+        transform: none;
+    }
+}
+
+/* ---------- Site acilisi (ana sayfa, sekme basina bir kez) ---------- */
+
+.si {
+    --si-w: min(70vw, 600px);
+    --si-bar-h: calc(var(--si-w) * 206 / 1385);
+    --si-bar-w: calc(var(--si-w) * 58 / 1385);
+    --si-gap: calc(var(--si-w) * 15 / 1385);
+    --si-bg: #fbf6ea;
+    --il-ink: #14101f;
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    overflow: hidden;
+    cursor: pointer;
+}
+.dark .si {
+    --si-bg: #14101f;
+    --il-ink: #fbf6ea;
+}
+.si[hidden] {
+    display: none;
+}
+
+.si-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    background: var(--si-bg);
+    animation: 0.62s cubic-bezier(0.76, 0, 0.18, 1) 1.5s forwards;
+}
+.si-panel-l {
+    left: 0;
+    animation-name: si-left;
+}
+.si-panel-r {
+    right: 0;
+    animation-name: si-right;
+}
+@keyframes si-left {
+    to {
+        transform: translateX(-101%);
+    }
+}
+@keyframes si-right {
+    to {
+        transform: translateX(101%);
+    }
+}
+
+/* Panel kenarindaki cubuk: logodaki cubukla ayni olcude baslar, tam boya uzar, panelle gider. */
+.si-pillar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: var(--si-bar-w);
+    visibility: hidden;
+    clip-path: inset(calc(50% - var(--si-bar-h) / 2) 0 round calc(var(--si-w) * 12.76 / 1385));
+    animation: si-pillar 0.24s cubic-bezier(0.7, 0, 0.2, 1) 1.34s forwards;
+}
+.si-panel-l .si-pillar {
+    right: var(--si-gap);
+    background: linear-gradient(#ff2e88, #5b0fb0);
+}
+.si-panel-r .si-pillar {
+    left: var(--si-gap);
+    background: linear-gradient(#ff8a1f, #c2187a 55%, #3a0ca3);
+}
+@keyframes si-pillar {
+    from {
+        visibility: visible;
+        clip-path: inset(calc(50% - var(--si-bar-h) / 2) 0 round calc(var(--si-w) * 12.76 / 1385));
+    }
+    to {
+        visibility: visible;
+        clip-path: inset(0 0 round 0px);
+    }
+}
+
+/* Logo, cubuklarin arasi (715.24/1385) ekranin tam ortasina gelecek sekilde durur: perde oradan acilir. */
+.si-logo {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--si-w);
+    height: auto;
+    transform: translate(-51.641%, -50%);
+}
+/* Cikis: harfler cubuklarin icine geri cekilir, cubuklar panele devreder. */
+.si .il-letter {
+    animation:
+        il-letter 0.62s cubic-bezier(0.16, 1, 0.3, 1) calc(0.52s + var(--i) * 0.04s) forwards,
+        si-letter-back 0.24s cubic-bezier(0.6, 0, 0.9, 0.4) 1.16s forwards;
+}
+@keyframes si-letter-back {
+    from {
+        transform: none;
+    }
+    to {
+        transform: translateX(var(--dx));
+    }
+}
+.si .il-bars {
+    animation: si-hide 0.01s linear 1.35s forwards;
+}
+@keyframes si-hide {
+    to {
+        visibility: hidden;
+    }
+}
+.si[data-skip] {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .si {
+        display: none;
+    }
+}

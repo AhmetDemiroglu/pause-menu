@@ -12,9 +12,11 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar
 interface HomeRightSidebarProps {
     trending: HomeGame[];
     leaders: LeaderboardUser[];
+    /** Canli katalog sayisi (useSiteStats). */
+    totalGames?: number;
 }
 
-export default function HomeRightSidebar({ trending, leaders }: HomeRightSidebarProps) {
+export default function HomeRightSidebar({ trending, leaders, totalGames }: HomeRightSidebarProps) {
     const locale = useCurrentLocale();
     const t = useI18n();
 
@@ -108,7 +110,11 @@ export default function HomeRightSidebar({ trending, leaders }: HomeRightSidebar
 
             <Link href={buildLocalizedPathname("/discover", locale)} className="group block rounded-xl border border-border/50 bg-card/50 p-4 transition-colors hover:border-primary/30">
                 <p className="text-sm font-semibold transition-colors group-hover:text-primary">{t("home.discoverTitle")}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{t("home.discoverDescription")}</p>
+                {totalGames ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        {t("home.discoverDescription", { count: totalGames.toLocaleString(locale === "tr" ? "tr-TR" : "en-US") })}
+                    </p>
+                ) : null}
             </Link>
         </div>
     );

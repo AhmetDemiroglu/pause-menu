@@ -1,4 +1,4 @@
-import { HomeContent } from "@/models/home/home.model";
+import { HomeContent, SiteStats } from "@/models/home/home.model";
 import { AppLocale } from "@/i18n/config";
 import { serverGet } from "@/api/server-fetch";
 
@@ -18,5 +18,17 @@ export async function getHomeContentServer(locale: AppLocale): Promise<HomeConte
         tags: [`home-content-${locale}`],
     });
     // API erisilemezse sayfayi dusurme: HomeView istemcide kendi istegini yapip skeleton'dan devam eder.
+    return data;
+}
+
+/** Giris ekranindaki sayac satiri. Sayilar istemcide tazelenir (useSiteStats), bu yalniz ilk HTML icin. */
+export async function getSiteStatsServer(locale: AppLocale): Promise<SiteStats | null> {
+    const { data } = await serverGet<SiteStats>("/api/home/stats", {
+        locale,
+        revalidate: 60,
+        tags: [`site-stats-${locale}`],
+        // Sayaclar suslemedir: API yavassa giris formu beklemesin.
+        timeoutMs: 1500,
+    });
     return data;
 }

@@ -11,11 +11,12 @@ import { Button } from "@/core/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/core/components/ui/form";
 import { Input } from "@/core/components/ui/input";
 import { PasswordInput } from "@/core/components/ui/password-input";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/core/components/ui/card";
-import { X, Lock, KeyRound } from "lucide-react";
+import { Lock, KeyRound } from "lucide-react";
 import Link from "next/link";
 import { AxiosError } from "axios";
 import { useI18n } from "@/core/contexts/locale-context";
+import { cn } from "@/core/lib/utils";
+import { AuthCard, authInputClass, authLinkClass, authSubmitClass } from "./auth-card";
 
 export function ResetPasswordView() {
     const t = useI18n();
@@ -66,80 +67,79 @@ export function ResetPasswordView() {
     }
 
     return (
-        <div className="flex items-center justify-center min-h-screen">
-            <Card className="w-[400px] relative">
-                <Link href="/login" aria-label={t("auth.backToLogin")}>
-                    <Button variant="ghost" size="icon" className="absolute top-4 right-4 h-6 w-6">
-                        <X className="h-4 w-4" />
-                    </Button>
+        <AuthCard
+            title={t("auth.resetPasswordTitle")}
+            subtitle={t("auth.resetPasswordDescription")}
+            closeHref="/login"
+            closeLabel={t("auth.backToLogin")}
+            footer={
+                <Link href="/forgot-password" className={authLinkClass}>
+                    {t("auth.resetPasswordNewCode")}
                 </Link>
-                <CardHeader>
-                    <CardTitle>{t("auth.resetPasswordTitle")}</CardTitle>
-                    <CardDescription>{t("auth.resetPasswordDescription")}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <Form {...form}>
-                        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                            <FormField
-                                control={form.control}
-                                name="token"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>{t("auth.resetPasswordCodeLabel")}</FormLabel>
-                                        <FormControl>
-                                            <div className="relative">
-                                                <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                                <Input placeholder={t("auth.resetPasswordCodePlaceholder")} className="pl-10 text-center tracking-widest text-lg font-mono" maxLength={6} {...field} />
-                                            </div>
-                                        </FormControl>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            <FormField
-                                control={form.control}
-                                name="newPassword"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>{t("auth.resetPasswordNewPasswordLabel")}</FormLabel>
-                                        <FormControl>
-                                            <div className="relative">
-                                                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                                <PasswordInput className="pl-10" autoComplete="new-password" {...field} />
-                                            </div>
-                                        </FormControl>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            <FormField
-                                control={form.control}
-                                name="confirmPassword"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>{t("auth.resetPasswordConfirmPasswordLabel")}</FormLabel>
-                                        <FormControl>
-                                            <div className="relative">
-                                                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                                <PasswordInput className="pl-10" autoComplete="new-password" {...field} />
-                                            </div>
-                                        </FormControl>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            <Button type="submit" className="w-full cursor-pointer" disabled={isPending}>
-                                {isPending ? t("common.loading") : t("auth.resetPasswordButton")}
-                            </Button>
-                            <p className="text-center text-sm text-muted-foreground">
-                                <Link href="/forgot-password" className="underline font-bold underline-offset-4 hover:text-primary">
-                                    {t("auth.resetPasswordNewCode")}
-                                </Link>
-                            </p>
-                        </form>
-                    </Form>
-                </CardContent>
-            </Card>
-        </div>
+            }
+        >
+            <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+                    <FormField
+                        control={form.control}
+                        name="token"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormLabel className="sr-only">{t("auth.resetPasswordCodeLabel")}</FormLabel>
+                                <div className="auth-field">
+                                    <FormControl>
+                                        <Input
+                                            className={cn(authInputClass, "text-center font-mono text-lg tracking-widest md:text-lg")}
+                                            placeholder={t("auth.resetPasswordCodePlaceholder")}
+                                            autoComplete="one-time-code"
+                                            maxLength={6}
+                                            {...field}
+                                        />
+                                    </FormControl>
+                                    <KeyRound aria-hidden />
+                                </div>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+                    <FormField
+                        control={form.control}
+                        name="newPassword"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormLabel className="sr-only">{t("auth.resetPasswordNewPasswordLabel")}</FormLabel>
+                                <div className="auth-field">
+                                    <FormControl>
+                                        <PasswordInput className={authInputClass} placeholder={t("auth.resetPasswordNewPasswordLabel")} autoComplete="new-password" {...field} />
+                                    </FormControl>
+                                    <Lock aria-hidden />
+                                </div>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+                    <FormField
+                        control={form.control}
+                        name="confirmPassword"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormLabel className="sr-only">{t("auth.resetPasswordConfirmPasswordLabel")}</FormLabel>
+                                <div className="auth-field">
+                                    <FormControl>
+                                        <PasswordInput className={authInputClass} placeholder={t("auth.resetPasswordConfirmPasswordLabel")} autoComplete="new-password" {...field} />
+                                    </FormControl>
+                                    <Lock aria-hidden />
+                                </div>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+
+                    <Button type="submit" className={authSubmitClass} disabled={isPending}>
+                        {isPending ? t("common.loading") : t("auth.resetPasswordButton")}
+                    </Button>
+                </form>
+            </Form>
+        </AuthCard>
     );
 }

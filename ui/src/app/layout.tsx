@@ -19,6 +19,7 @@ import MetaPixelListener from "./meta-pixel-listener";
 import { metaPixelBootstrapScript } from "@/core/lib/meta-pixel";
 import "./globals.css";
 import { bodyFontFamily } from "@/core/assets/fonts/body-font";
+import { SiteIntro } from "@core/components/base/intro/site-intro";
 
 // İlk boyamadan hemen sonra bu origin'lere istek gidiyor; TLS el sıkışmasını öne çekmek
 // Lighthouse ölçümünde ~440 ms kazandırıyor.
@@ -162,6 +163,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 ) : null}
             </head>
             <body style={{ fontFamily: bodyFontFamily }}>
+                <SiteIntro />
                 {/* Site geneli yapisal veri: kurulus, site (arama eylemi) ve mobil uygulama.
                     Sayfaya ozel semalar (oyun, inceleme, profil...) sayfanin kendisinde. */}
                 <JsonLd data={[organizationJsonLd(), webSiteJsonLd(locale), mobileApplicationJsonLd()]} />

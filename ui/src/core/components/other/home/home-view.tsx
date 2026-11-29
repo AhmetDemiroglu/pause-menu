@@ -7,6 +7,7 @@ import { getHomeContent } from "@/api/home/home.api";
 import { HomeContent } from "@/models/home/home.model";
 import { SuggestedUser } from "@/models/social/social.model";
 import { useAuth } from "@/core/hooks/use-auth";
+import { useSiteStats } from "@/core/hooks/use-site-stats";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { Button } from "@/core/components/ui/button";
 import { Skeleton } from "@/core/components/ui/skeleton";
@@ -28,6 +29,7 @@ export default function HomeView({ initialContent = null }: { initialContent?: H
     // tablosu ilk HTML'de geliyor, LCP görseli hydration'ı beklemiyor.
     const [loading, setLoading] = useState(initialContent === null);
     const [retryCount, setRetryCount] = useState(0);
+    const siteStats = useSiteStats(content?.siteStats);
 
     useEffect(() => {
         // Auth henüz yüklenmediyse fetch yapma: boş feed ve çift istek olmasın
@@ -98,9 +100,9 @@ export default function HomeView({ initialContent = null }: { initialContent?: H
 
             {content ? (
                 <>
-                    {content.siteStats ? (
+                    {siteStats ? (
                         <section>
-                            <HomeStatsBar stats={content.siteStats} />
+                            <HomeStatsBar stats={siteStats} />
                         </section>
                     ) : null}
 
@@ -122,7 +124,7 @@ export default function HomeView({ initialContent = null }: { initialContent?: H
                             çıkmak yerine kendi içinde kayar (liderlik tablosu hep erişilebilir). */}
                         <aside className="hidden xl:col-span-4 xl:block">
                             <div className="no-scrollbar sticky top-0 max-h-[calc(100dvh-var(--topbar-h)-2rem)] md:-top-2 2xl:-top-4 overflow-y-auto">
-                                <HomeRightSidebar trending={content.trendingLocal} leaders={content.topGamers} />
+                                <HomeRightSidebar trending={content.trendingLocal} leaders={content.topGamers} totalGames={siteStats?.totalGames} />
                             </div>
                         </aside>
                     </div>

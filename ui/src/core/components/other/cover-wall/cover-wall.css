@@ -1,0 +1,171 @@
+/* Kayan kapak duvari (giris ekranlari). Yapi: duvar (egik) > sutun > kayan serit > yuva > kart.
+   Yuva sabit durur ve fare alanini tasir; donen/buyuyen yalniz karttir, yoksa kart buyudukce imlec
+   kartin disina dusup one cikma titrer. */
+.cw-wall {
+    --cw-w: clamp(92px, 9vw, max(164px, 6.6vw));
+    --cw-gap: 10px;
+    --cw-tilt: -9deg;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    justify-content: center;
+    gap: var(--cw-gap);
+    height: calc(100% + 18vw);
+    transform: translate(-50%, -50%) rotate(var(--cw-tilt));
+    opacity: 0;
+    transition: opacity 0.9s ease;
+}
+.cw-wall[data-on] {
+    opacity: 1;
+}
+
+.cw-col {
+    position: relative;
+    flex: none;
+    width: var(--cw-w);
+}
+/* Dar ekranda gereksiz sutun hic cizilmez (lazy gorseller de inmez). */
+.cw-col:nth-child(n + 7) {
+    display: none;
+}
+@media (min-width: 560px) {
+    .cw-col:nth-child(-n + 10) {
+        display: block;
+    }
+}
+@media (min-width: 900px) {
+    .cw-col:nth-child(-n + 13) {
+        display: block;
+    }
+}
+@media (min-width: 2100px) {
+    .cw-col:nth-child(n) {
+        display: block;
+    }
+}
+/* Telefonda sutun basina 8 kapak ekrani doldurur: daha az gorsel iner. */
+@media (max-width: 559px) {
+    .cw-extra {
+        display: none;
+    }
+}
+.cw-col[data-active] {
+    z-index: 2;
+}
+
+.cw-track {
+    will-change: transform;
+    animation: cw-up var(--cw-t) linear infinite;
+}
+.cw-col:nth-child(even) .cw-track {
+    animation-name: cw-down;
+}
+@keyframes cw-up {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+    to {
+        transform: translate3d(0, -50%, 0);
+    }
+}
+@keyframes cw-down {
+    from {
+        transform: translate3d(0, -50%, 0);
+    }
+    to {
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+.cw-slot {
+    position: relative;
+    /* Bosluk padding ile verilir: serit tam iki esit kopyadir, -%50 dikissiz doner. */
+    padding-bottom: var(--cw-gap);
+    cursor: pointer;
+}
+.cw-slot[data-active] {
+    z-index: 2;
+}
+.cw-card {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    border-radius: 11px;
+    background: rgba(255, 255, 255, 0.05);
+    opacity: 0.74;
+    pointer-events: none;
+    transition:
+        transform 0.5s cubic-bezier(0.22, 1.3, 0.36, 1),
+        opacity 0.4s ease,
+        box-shadow 0.4s ease;
+}
+.cw-card img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+    user-select: none;
+}
+.cw-card img[data-loaded] {
+    opacity: 1;
+}
+
+.cw-wall[data-paused] .cw-card {
+    opacity: 0.3;
+}
+.cw-wall .cw-slot[data-active] .cw-card {
+    opacity: 1;
+    transform: rotate(calc(var(--cw-tilt) * -1)) scale(1.22);
+    box-shadow:
+        0 0 0 1.5px rgba(251, 246, 234, 0.85),
+        0 28px 60px rgba(0, 0, 0, 0.7);
+}
+
+.cw-cap {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 34px 10px 9px;
+    background: linear-gradient(to top, rgba(8, 5, 14, 0.94) 18%, rgba(8, 5, 14, 0.72) 52%, transparent);
+    color: #fbf6ea;
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+        opacity 0.25s ease,
+        transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cw-cap b {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.22;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+.cw-cap span {
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
+}
+.cw-slot[data-active] .cw-cap {
+    opacity: 1;
+    transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cw-track {
+        animation: none;
+    }
+    .cw-wall,
+    .cw-card,
+    .cw-cap,
+    .cw-card img {
+        transition: none;
+    }
+}

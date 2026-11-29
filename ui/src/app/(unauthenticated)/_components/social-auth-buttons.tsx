@@ -11,6 +11,7 @@ import { useAuth } from "@core/hooks/use-auth";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { buildLocalizedPathname } from "@/i18n/config";
 import { LoginResponse } from "@/models/auth/auth.model";
+import { cn } from "@/core/lib/utils";
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const APPLE_SERVICES_ID = process.env.NEXT_PUBLIC_APPLE_SERVICES_ID;
@@ -22,7 +23,10 @@ interface AppleSignInResponse {
 }
 
 const socialButtonClass =
-    "inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-border/60 bg-secondary/40 text-sm font-medium text-foreground transition-colors hover:border-border hover:bg-secondary/70 disabled:cursor-not-allowed disabled:opacity-60";
+    "inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.055] text-sm font-semibold text-foreground transition-colors hover:border-white/20 hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-60";
+
+// Iki saglayici da varsa yan yana: kisa ad yazilir, tam metin ekran okuyucuda kalir.
+const BOTH_PROVIDERS = !!GOOGLE_CLIENT_ID && !!APPLE_SERVICES_ID;
 
 function GoogleIcon() {
     return (
@@ -53,9 +57,9 @@ function GoogleButton({ onAccessToken, disabled }: { onAccessToken: (token: stri
     });
 
     return (
-        <button type="button" className={socialButtonClass} disabled={disabled} onClick={() => login()}>
+        <button type="button" className={socialButtonClass} disabled={disabled} aria-label={t("auth.continueWithGoogle")} onClick={() => login()}>
             <GoogleIcon />
-            {t("auth.continueWithGoogle")}
+            {BOTH_PROVIDERS ? "Google" : t("auth.continueWithGoogle")}
         </button>
     );
 }
@@ -94,11 +98,11 @@ export function SocialAuthButtons() {
     }
 
     return (
-        <div className="mt-4 space-y-3">
-            <div className="flex items-center gap-3">
-                <span className="h-px flex-1 bg-border/60" />
-                <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground/70">{t("auth.orDivider")}</span>
-                <span className="h-px flex-1 bg-border/60" />
+        <div className={cn("mt-4 grid gap-3", BOTH_PROVIDERS && "grid-cols-2")}>
+            <div className="col-span-full flex items-center gap-3">
+                <span className="h-px flex-1 bg-white/10" />
+                <span className="text-xs text-muted-foreground/80">{t("auth.orDivider")}</span>
+                <span className="h-px flex-1 bg-white/10" />
             </div>
 
             {GOOGLE_CLIENT_ID ? <GoogleButton onAccessToken={(token) => googleMutation.mutate(token)} disabled={googleMutation.isPending} /> : null}
@@ -125,9 +129,9 @@ export function SocialAuthButtons() {
                         toast.error(t("auth.loginErrorTitle"));
                     }}
                     render={(props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-                        <button {...props} type="button" className={socialButtonClass}>
+                        <button {...props} type="button" className={socialButtonClass} aria-label={t("auth.continueWithApple")}>
                             <AppleIcon />
-                            {t("auth.continueWithApple")}
+                            {BOTH_PROVIDERS ? "Apple" : t("auth.continueWithApple")}
                         </button>
                     )}
                 />

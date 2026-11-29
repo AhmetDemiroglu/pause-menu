@@ -9,7 +9,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { AxiosError } from "axios";
-import { X, Mail, Lock } from "lucide-react";
+import { Mail, Lock } from "lucide-react";
 import { login as loginApi } from "@/api/auth/auth.api";
 import { UserForLogin } from "@/models/auth/auth.model";
 import { useAuth } from "@core/hooks/use-auth";
@@ -17,14 +17,15 @@ import { toast } from "sonner";
 import { buildLocalizedPathname } from "@/i18n/config";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { Button } from "@/core/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/core/components/ui/form";
 import { Input } from "@/core/components/ui/input";
 import { PasswordInput } from "@/core/components/ui/password-input";
+import { SiteStats } from "@/models/home/home.model";
+import { AuthCard, authInputClass, authLinkClass, authSubmitClass } from "./auth-card";
+import { AuthStats } from "./auth-stats";
 import { SocialAuthButtons } from "./social-auth-buttons";
-import { BrandLogo } from "@core/components/base/brand-logo";
 
-function LoginPageContent() {
+function LoginPageContent({ stats }: { stats: SiteStats | null }) {
     const t = useI18n();
     const locale = useCurrentLocale();
     const router = useRouter();
@@ -87,114 +88,82 @@ function LoginPageContent() {
     });
 
     return (
-        <div className="relative w-full max-w-md">
-            {/* Brand glow behind the card */}
-            <div
-                aria-hidden
-                className="pointer-events-none absolute -inset-1 rounded-[28px] bg-gradient-to-r from-orange-500/20 via-pink-500/10 to-fuchsia-500/20 blur-2xl"
-            />
-
-            <Card className="relative overflow-hidden rounded-2xl border-border/50 bg-card/80 shadow-2xl backdrop-blur-xl">
-                {/* Top accent line */}
-                <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-orange-400/70 to-transparent" />
-
-                <Link href={buildLocalizedPathname("/", locale)} aria-label={t("auth.backToHome")}>
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="absolute right-3 top-3 h-7 w-7 cursor-pointer text-muted-foreground hover:text-foreground"
-                        onClick={() => router.back()}
-                        aria-label={t("common.back")}
-                    >
-                        <X className="h-4 w-4" />
-                    </Button>
-                </Link>
-
-                <CardHeader className="space-y-1.5 pb-2 pt-6 text-center">
-                    <Link href={buildLocalizedPathname("/", locale)} className="mx-auto inline-flex select-none">
-                        <BrandLogo priority className="h-7" />
+        <AuthCard
+            title={t("auth.loginTitle")}
+            hideTitle
+            subtitle={
+                <>
+                    <p>{t("auth.tagline")}</p>
+                    <AuthStats initial={stats} />
+                </>
+            }
+            footer={
+                <>
+                    {t("auth.noAccount")}{" "}
+                    <Link href={buildLocalizedPathname("/register", locale)} className={authLinkClass}>
+                        {t("auth.createAccount")}
                     </Link>
-                    <div className="space-y-0.5">
-                        <CardTitle className="text-xl font-semibold">{t("auth.loginTitle")}</CardTitle>
-                        <p className="text-sm text-muted-foreground">{t("auth.loginSubtitle")}</p>
+                </>
+            }
+        >
+            <Form {...form}>
+                <form onSubmit={form.handleSubmit((values) => mutate(values))} className="space-y-3">
+                    <FormField
+                        control={form.control}
+                        name="email"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormLabel className="sr-only">{t("auth.loginEmailLabel")}</FormLabel>
+                                <div className="auth-field">
+                                    <FormControl>
+                                        <Input className={authInputClass} placeholder={t("auth.loginEmailLabel")} autoComplete="username" {...field} />
+                                    </FormControl>
+                                    <Mail aria-hidden />
+                                </div>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+                    <FormField
+                        control={form.control}
+                        name="password"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormLabel className="sr-only">{t("auth.passwordLabel")}</FormLabel>
+                                <div className="auth-field">
+                                    <FormControl>
+                                        <PasswordInput className={authInputClass} placeholder={t("auth.passwordLabel")} autoComplete="current-password" {...field} />
+                                    </FormControl>
+                                    <Lock aria-hidden />
+                                </div>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+                    <div className="flex justify-end">
+                        <Link
+                            href={buildLocalizedPathname("/forgot-password", locale)}
+                            className="text-[13px] text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                        >
+                            {t("auth.forgotPassword")}
+                        </Link>
                     </div>
-                </CardHeader>
 
-                <CardContent className="px-6 pb-6 pt-1 sm:px-8">
-                    <Form {...form}>
-                        <form onSubmit={form.handleSubmit((values) => mutate(values))} className="space-y-3">
-                            <FormField
-                                control={form.control}
-                                name="email"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>{t("auth.loginEmailLabel")}</FormLabel>
-                                        <FormControl>
-                                            <div className="relative">
-                                                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                                                <Input className="h-10 pl-9" placeholder={t("auth.loginEmailPlaceholder")} {...field} />
-                                            </div>
-                                        </FormControl>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            <FormField
-                                control={form.control}
-                                name="password"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>{t("auth.passwordLabel")}</FormLabel>
-                                        <FormControl>
-                                            <div className="relative">
-                                                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                                                <PasswordInput className="h-10 pl-9" autoComplete="current-password" {...field} />
-                                            </div>
-                                        </FormControl>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            <div className="text-right">
-                                <Link
-                                    href={buildLocalizedPathname("/forgot-password", locale)}
-                                    className="text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-orange-600 dark:hover:text-orange-400 hover:underline"
-                                >
-                                    {t("auth.forgotPassword")}
-                                </Link>
-                            </div>
+                    <Button type="submit" disabled={isPending} className={authSubmitClass}>
+                        {isPending ? t("auth.loginPending") : t("auth.loginTitle")}
+                    </Button>
+                </form>
+            </Form>
 
-                            <Button
-                                type="submit"
-                                disabled={isPending}
-                                className="h-10 w-full cursor-pointer rounded-full bg-gradient-to-r from-orange-500 to-violet-500 text-base font-semibold text-white shadow-lg shadow-violet-500/25 transition-all hover:from-orange-400 hover:to-violet-400 hover:shadow-violet-500/40"
-                            >
-                                {isPending ? t("auth.loginPending") : t("auth.loginTitle")}
-                            </Button>
-
-                            <SocialAuthButtons />
-
-                            <p className="pt-1 text-center text-sm text-muted-foreground">
-                                {t("auth.noAccount")}
-                                <Link
-                                    href={buildLocalizedPathname("/register", locale)}
-                                    className="ml-1 font-semibold text-orange-600 dark:text-orange-400 underline-offset-4 hover:underline"
-                                >
-                                    {t("auth.createAccount")}
-                                </Link>
-                            </p>
-                        </form>
-                    </Form>
-                </CardContent>
-            </Card>
-        </div>
+            <SocialAuthButtons />
+        </AuthCard>
     );
 }
 
-export function LoginView() {
+export function LoginView({ stats }: { stats: SiteStats | null }) {
     return (
         <Suspense fallback={<div />}>
-            <LoginPageContent />
+            <LoginPageContent stats={stats} />
         </Suspense>
     );
 }

@@ -334,9 +334,8 @@ function SuggestionReasonChip({ user }: { user: SuggestedUser }) {
         );
     }
 
-    return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-            {t("home.pymk.popular")}
-        </span>
-    );
+    // "popular" yalniz gercekten takip edilen uyede yazar; baglantisiz doldurma kendi adiyla gelir.
+    const label = user.reason === "new" ? t("home.pymk.new") : user.reason === "community" ? t("home.pymk.community") : t("home.pymk.popular");
+
+    return <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">{label}</span>;
 }
