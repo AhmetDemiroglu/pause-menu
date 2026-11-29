@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
 interface SidebarContextValue {
@@ -14,16 +14,29 @@ const SidebarContext = createContext<SidebarContextValue | null>(null);
 
 const STORAGE_KEY = "sidebar-collapsed";
 
+/** Kayitli tercih "acik" ise genisligi hidrasyondan ONCE ayirir (globals.css html[data-sidebar]): icerik kaymaz. */
+const OPEN_ATTRIBUTE = "data-sidebar";
+const RESERVE_WIDTH_SCRIPT = `try{if(localStorage.getItem("${STORAGE_KEY}")==="false")document.documentElement.setAttribute("${OPEN_ATTRIBUTE}","open")}catch(e){}`;
+
+// Sunucuda layout efekti uyari verir; orada hic calismaz.
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
-    const [isCollapsed, setIsCollapsed] = useState(() => {
-        if (typeof window === "undefined") return true;
+    // Ilk render sunucuyla AYNI olmali (daraltilmis). Tercih useState baslangicinda okununca kenar cubugunu
+    // acik birakan herkeste hidrasyon uyusmuyor (#418), her sayfa istemcide bastan ciziliyor ve ana sayfa
+    // acilis animasyonu yarida siliniyordu (29 Kas 2026). Tercih hidrasyondan sonra, boyamadan once uygulanir.
+    const [isCollapsed, setIsCollapsed] = useState(true);
+
+    useIsomorphicLayoutEffect(() => {
         try {
-            const stored = localStorage.getItem(STORAGE_KEY);
-            return stored === null ? true : stored === "true";
-        } catch {
-            return true;
-        }
-    });
+            if (localStorage.getItem(STORAGE_KEY) === "false") setIsCollapsed(false);
+        } catch {}
+    }, []);
+
+    // Gercek genislik devralinca (ya da daraltilinca) yer tutucu kalkar.
+    useIsomorphicLayoutEffect(() => {
+        if (!isCollapsed) document.documentElement.removeAttribute(OPEN_ATTRIBUTE);
+    }, [isCollapsed]);
     const [isMobileOpen, setMobileOpen] = useState(false);
     const pathname = usePathname();
 
@@ -45,6 +58,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
     return (
         <SidebarContext.Provider value={{ isCollapsed, isMobileOpen, toggleCollapsed, setMobileOpen }}>
+            <script dangerouslySetInnerHTML={{ __html: RESERVE_WIDTH_SCRIPT }} />
             {children}
         </SidebarContext.Provider>
     );

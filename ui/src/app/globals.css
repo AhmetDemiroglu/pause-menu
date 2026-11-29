@@ -181,6 +181,11 @@
     }
 }
 
+/* Kenar cubugu tercihi "acik": hidrasyona kadar genisligi ayrilir (sidebar-context.tsx). */
+html[data-sidebar="open"] [data-collapsed="true"] {
+    width: 15rem;
+}
+
 .no-scrollbar::-webkit-scrollbar {
     display: none;
 }
