@@ -216,7 +216,8 @@ namespace GGHub.Infrastructure.Services
                 var cutoff = AiInteractionRules.AdultBirthCutoffUtc(BirthdayCalendar.TodayInIstanbul());
                 recipients = await _context.Users.AsNoTracking()
                     .Where(u => ids.Contains(u.Id) && !u.IsDeleted && !u.IsBanned &&
-                                (u.IsAiAgent || (u.AllowAiInteraction && u.DateOfBirth != null && u.DateOfBirth <= cutoff)))
+                                (u.IsAiAgent || (u.AllowAiInteraction && u.DateOfBirth != null && u.DateOfBirth <= cutoff &&
+                                                 u.AiReplyLevel != AiInteractionLevel.Off)))
                     .Select(u => u.Id)
                     .ToListAsync();
             }

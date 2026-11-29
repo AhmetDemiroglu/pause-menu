@@ -1,3 +1,5 @@
+using GGHub.Core.Enums;
+
 namespace GGHub.Core.Specifications
 {
     /// <summary>
@@ -44,6 +46,17 @@ namespace GGHub.Core.Specifications
         public static bool IsEligible(
             bool isAiAgent, bool isDeleted, bool isBanned, bool allowAiInteraction, DateTime? dateOfBirth, DateOnly today)
             => !isAiAgent && !isDeleted && !isBanned && BlockReason(allowAiInteraction, dateOfBirth, today) is null;
+
+        /// <summary>
+        /// Kanal tercihi bu yazmaya izin veriyor mu. <paramref name="userInitiated"/>: kullanici bota
+        /// kendisi yazdi, yanit verdi ya da onu etiketledi.
+        /// </summary>
+        public static bool LevelAllows(AiInteractionLevel level, bool userInitiated) => level switch
+        {
+            AiInteractionLevel.Anytime => true,
+            AiInteractionLevel.OnlyWhenIStart => userInitiated,
+            _ => false
+        };
     }
 
     public static class AiInteractionBlockReasons

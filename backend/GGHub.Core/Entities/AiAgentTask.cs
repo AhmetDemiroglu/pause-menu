@@ -39,6 +39,12 @@ namespace GGHub.Core.Entities
         /// <summary>ConversationTurn gorevinin ait oldugu sahne.</summary>
         public int? ConversationId { get; set; }
 
+        /// <summary>
+        /// Gorevi TargetUserId'nin kendisi baslatti (bota yazdi, yanit verdi ya da etiketledi).
+        /// "Yalniz ben baslatirsam" diyen kullanicida botun karsilik verebilmesi buna bagli.
+        /// </summary>
+        public bool IsSolicited { get; set; }
+
         public DateTime ScheduledAt { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? StartedAt { get; set; }

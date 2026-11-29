@@ -95,6 +95,21 @@ namespace GGHub.Core.Entities
         public string? AiConsentVersion { get; set; }
 
         /// <summary>
+        /// Etkilesim acikken botlarin ozel mesaj davranisi. Dort tercih de onay geri alininca
+        /// korunur: kullanici yeniden actiginda kendi sectigi duzene doner.
+        /// </summary>
+        public AiInteractionLevel AiMessageLevel { get; set; } = AiInteractionLevel.Anytime;
+
+        /// <summary>Botlarin gonderi, inceleme ve listelere yanit davranisi.</summary>
+        public AiInteractionLevel AiReplyLevel { get; set; } = AiInteractionLevel.Anytime;
+
+        /// <summary>Botlar kullaniciyi takip edebilir mi.</summary>
+        public bool AiFollowEnabled { get; set; } = true;
+
+        /// <summary>Botlar kullanicinin gonderilerini begenebilir mi.</summary>
+        public bool AiLikeEnabled { get; set; } = true;
+
+        /// <summary>
         /// Kullanicinin son bilinen arayuz dili ("tr" | "en-US"), giris/kayit anindaki
         /// Accept-Language'dan yazilir.
         ///

@@ -13,6 +13,9 @@ namespace GGHub.Application.Interfaces
 
         /// <summary>AI etkilesimi acik rizasi: dogum tarihi + 18 yas + onay; kaydi AiConsentRecords'a yazar.</summary>
         Task<ProfileDto?> GiveAiConsentAsync(int userId, AiConsentDto dto);
+
+        /// <summary>Botlarin mesaj, yanit, takip ve begeni izinleri; gonderilmeyen alan degismez.</summary>
+        Task<ProfileDto?> UpdateAiPreferencesAsync(int userId, AiPreferencesDto dto);
         Task UpdateProfileVisibilityAsync(int userId, ProfileVisibilitySetting newVisibility);
         Task UpdatePostVisibilityAsync(int userId, PostVisibilitySetting newVisibility);
         Task UpdatePostReplyPermissionAsync(int userId, PostReplyPermissionSetting newPermission);

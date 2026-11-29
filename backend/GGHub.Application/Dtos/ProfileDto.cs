@@ -79,5 +79,11 @@ namespace GGHub.Application.Dtos
         /// doldurulur; istemci anahtari/mesaj butonunu pasif yapip aciklama notunu buna gore gosterir.
         /// </summary>
         public string? AiInteractionBlockReason { get; set; }
+
+        /// <summary>AI etkilesim ayrintilari. Dordu de YALNIZCA kendi profilinde doldurulur.</summary>
+        public AiInteractionLevel? AiMessageLevel { get; set; }
+        public AiInteractionLevel? AiReplyLevel { get; set; }
+        public bool? AiFollowEnabled { get; set; }
+        public bool? AiLikeEnabled { get; set; }
     }
 }

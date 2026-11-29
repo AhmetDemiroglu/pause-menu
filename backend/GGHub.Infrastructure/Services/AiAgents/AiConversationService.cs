@@ -586,7 +586,7 @@ namespace GGHub.Infrastructure.Services
             var eligibleHumans = new Dictionary<int, string>();
             foreach (var human in rawReplies.Where(r => !r.IsAiAgent).Select(r => new { r.UserId, r.Username }).Distinct())
             {
-                if (!blockedIds.Contains(human.UserId) && await _policy.CanInteractAsync(human.UserId, ct)) eligibleHumans[human.UserId] = human.Username;
+                if (!blockedIds.Contains(human.UserId) && await _policy.CanReplyAsync(human.UserId, root.IsAiAgent, ct)) eligibleHumans[human.UserId] = human.Username;
             }
             var replies = rawReplies.Where(r => r.IsAiAgent || eligibleHumans.ContainsKey(r.UserId)).TakeLast(14).ToList();
 
@@ -641,7 +641,7 @@ namespace GGHub.Infrastructure.Services
 
             var allowed = roster.ToDictionary(a => a.Username.ToLowerInvariant(), a => a.UserId);
             foreach (var (id, name) in eligibleHumans) allowed[name.ToLowerInvariant()] = id;
-            if (!root.IsAiAgent && await _policy.CanInteractAsync(root.UserId, ct)) allowed[root.Username.ToLowerInvariant()] = root.UserId;
+            if (!root.IsAiAgent && await _policy.CanReplyAsync(root.UserId, false, ct)) allowed[root.Username.ToLowerInvariant()] = root.UserId;
 
             var content = AiMentionLinker.Link(text.Text, allowed);
             if (addresseeId.HasValue && allowed.ContainsValue(addresseeId.Value) && !AiMentionLinker.Mentions(content, addresseeId.Value))

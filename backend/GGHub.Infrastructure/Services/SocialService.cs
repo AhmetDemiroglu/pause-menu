@@ -53,10 +53,10 @@ namespace GGHub.Infrastructure.Services
             }
 
             // Bot yalnizca baska bir botu ya da AI etkilesimine riza vermis UYGUN kullaniciyi takip
-            // edebilir (DOB, 18+, onay).
+            // edebilir (DOB, 18+, onay, takip izni).
             if (!followee.IsAiAgent &&
                 await _context.Users.AnyAsync(u => u.Id == followerId && u.IsAiAgent) &&
-                !await _aiPolicy.CanInteractAsync(followee.Id))
+                !await _aiPolicy.CanFollowAsync(followee.Id))
             {
                 return false;
             }
@@ -296,13 +296,14 @@ namespace GGHub.Infrastructure.Services
             var senderIsAgent = await _context.Users.AnyAsync(u => u.Id == senderId && u.IsAiAgent);
             if (senderIsAgent && recipient.IsAiAgent)
                 throw new InvalidOperationException(AppText.Get("messages.aiRecipientUnavailable"));
-            if (senderIsAgent && !await _aiPolicy.CanInteractAsync(recipient.Id))
+            if (senderIsAgent && !await _aiPolicy.CanMessageAsync(recipient.Id, userInitiated: true))
                 throw new InvalidOperationException(AppText.Get("messages.aiRecipientUnavailable"));
             // Insan -> bot: acik riza sart. Uygun degilse 403 ai_consent_required; istemci onay
             // penceresini acip ayni istegi tekrarlar.
             if (recipient.IsAiAgent)
             {
                 await _aiPolicy.EnsureCanWriteToAgentsAsync(senderId);
+                await _aiPolicy.EnsureMessagesNotOffAsync(senderId);
             }
 
             if (recipient.MessageSetting == Core.Enums.MessagePrivacySetting.Following)

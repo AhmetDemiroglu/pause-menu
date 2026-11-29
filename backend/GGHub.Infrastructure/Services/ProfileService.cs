@@ -89,6 +89,10 @@ namespace GGHub.Infrastructure.Services
                 FollowingCount = counts?.FollowingCount ?? 0,
                 IsAiAgent = user.IsAiAgent,
                 AllowAiInteraction = user.AllowAiInteraction,
+                AiMessageLevel = user.AiMessageLevel,
+                AiReplyLevel = user.AiReplyLevel,
+                AiFollowEnabled = user.AiFollowEnabled,
+                AiLikeEnabled = user.AiLikeEnabled,
                 AiConsentAt = user.AllowAiInteraction ? user.AiConsentAt : null,
                 AiInteractionBlockReason = AiInteractionRules.BlockReason(
                     user.AllowAiInteraction, user.DateOfBirth, BirthdayCalendar.TodayInIstanbul())
@@ -246,6 +250,34 @@ namespace GGHub.Infrastructure.Services
             await _context.SaveChangesAsync();
 
             await _auditService.LogAsync(userId, "GiveAiConsent", "User", userId, new { version, source = NormalizeSource(dto.Source), setBirthDate });
+
+            return await GetProfileAsync(userId);
+        }
+
+        public async Task<ProfileDto?> UpdateAiPreferencesAsync(int userId, AiPreferencesDto dto)
+        {
+            if ((dto.MessageLevel is { } m && !Enum.IsDefined(m)) || (dto.ReplyLevel is { } r && !Enum.IsDefined(r)))
+                throw new InvalidOperationException(AppText.Get("ai.invalidPreference"));
+
+            var user = await _context.Users.FindAsync(userId);
+            if (user == null || user.IsDeleted || user.IsAiAgent) return null;
+
+            user.AiMessageLevel = dto.MessageLevel ?? user.AiMessageLevel;
+            user.AiReplyLevel = dto.ReplyLevel ?? user.AiReplyLevel;
+            user.AiFollowEnabled = dto.AllowFollow ?? user.AiFollowEnabled;
+            user.AiLikeEnabled = dto.AllowLike ?? user.AiLikeEnabled;
+            user.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            // Takip izni kalkinca bot takipcileri de gider. Kullanicinin kendi bot takipleri kalir:
+            // bu ayar yalnizca botlarin hareketini sinirlar. Bekleyen mesaj ve yanit gorevleri
+            // islenirken ayni tercihe yeniden bakildigi icin burada iptal edilmez.
+            if (dto.AllowFollow == false)
+            {
+                await _context.Follows
+                    .Where(f => f.FolloweeId == userId && f.Follower.IsAiAgent)
+                    .ExecuteDeleteAsync();
+            }
 
             return await GetProfileAsync(userId);
         }

@@ -1,3 +1,5 @@
+using GGHub.Core.Enums;
+
 namespace GGHub.Application.Dtos
 {
     /// <summary>
@@ -10,6 +12,18 @@ namespace GGHub.Application.Dtos
 
         /// <summary>"web", "ios", "android". Riza gunlugune yazilir.</summary>
         public string? Source { get; set; }
+    }
+
+    /// <summary>
+    /// PUT profile/me/ai-preferences. Acik etkilesimin sinirlari; etkilesimi acmaz, yalnizca daraltir.
+    /// Gonderilmeyen alan degismez.
+    /// </summary>
+    public class AiPreferencesDto
+    {
+        public AiInteractionLevel? MessageLevel { get; set; }
+        public AiInteractionLevel? ReplyLevel { get; set; }
+        public bool? AllowFollow { get; set; }
+        public bool? AllowLike { get; set; }
     }
 
     /// <summary>

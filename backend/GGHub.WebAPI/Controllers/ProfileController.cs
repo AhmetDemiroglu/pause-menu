@@ -103,6 +103,19 @@ namespace GGHub.WebAPI.Controllers
             catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
         }
 
+        /// <summary>Acik AI etkilesiminin sinirlari (mesaj, yanit, takip, begeni). Guncel profil doner.</summary>
+        [HttpPut("me/ai-preferences")]
+        public async Task<IActionResult> UpdateMyAiPreferences(AiPreferencesDto dto)
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            try
+            {
+                var profile = await _profileService.UpdateAiPreferencesAsync(userId, dto);
+                return profile == null ? NotFound() : Ok(profile);
+            }
+            catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
+        }
+
         /// <summary>
         /// AI etkilesimi acik riza onayi. Dogum tarihi profilde yoksa istekle gelir; 18 yas alti
         /// reddedilir. Basarili olursa guncel profil doner (istemci onbellegi bununla tazelenir).

@@ -168,6 +168,9 @@ namespace GGHub.Infrastructure.Migrations
                     b.Property<int>("InputTokens")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsSolicited")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Model")
                         .HasMaxLength(48)
                         .HasColumnType("character varying(48)");
@@ -2231,6 +2234,18 @@ namespace GGHub.Infrastructure.Migrations
                     b.Property<string>("AiConsentVersion")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<bool>("AiFollowEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AiLikeEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("AiMessageLevel")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AiReplyLevel")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("AllowAiInteraction")
                         .ValueGeneratedOnAdd()

@@ -1,5 +1,6 @@
 using GGHub.Application.Exceptions;
 using GGHub.Application.Interfaces;
+using GGHub.Core.Enums;
 using GGHub.Core.Specifications;
 using GGHub.Core.Utilities;
 using GGHub.Infrastructure.Localization;
@@ -20,10 +21,37 @@ namespace GGHub.Infrastructure.Services
 
         public async Task<bool> CanInteractAsync(int userId, CancellationToken cancellationToken = default)
         {
-            var u = await LoadAsync(userId, cancellationToken);
-            return u is not null && AiInteractionRules.IsEligible(
-                u.IsAiAgent, u.IsDeleted, u.IsBanned, u.AllowAiInteraction, u.DateOfBirth, BirthdayCalendar.TodayInIstanbul());
+            return IsEligible(await LoadAsync(userId, cancellationToken));
         }
+
+        public async Task<bool> CanMessageAsync(int userId, bool userInitiated, CancellationToken cancellationToken = default)
+        {
+            var u = await LoadAsync(userId, cancellationToken);
+            return IsEligible(u) && AiInteractionRules.LevelAllows(u!.MessageLevel, userInitiated);
+        }
+
+        public async Task<bool> CanReplyAsync(int userId, bool userInitiated, CancellationToken cancellationToken = default)
+        {
+            var u = await LoadAsync(userId, cancellationToken);
+            return IsEligible(u) && AiInteractionRules.LevelAllows(u!.ReplyLevel, userInitiated);
+        }
+
+        public async Task<bool> CanFollowAsync(int userId, CancellationToken cancellationToken = default)
+        {
+            var u = await LoadAsync(userId, cancellationToken);
+            return IsEligible(u) && u!.FollowEnabled;
+        }
+
+        public async Task EnsureMessagesNotOffAsync(int userId, CancellationToken cancellationToken = default)
+        {
+            var u = await LoadAsync(userId, cancellationToken);
+            if (u is { IsAiAgent: false, MessageLevel: AiInteractionLevel.Off })
+                throw new InvalidOperationException(AppText.Get("ai.messagesOff"));
+        }
+
+        private static bool IsEligible(UserFacts? u)
+            => u is not null && AiInteractionRules.IsEligible(
+                u.IsAiAgent, u.IsDeleted, u.IsBanned, u.AllowAiInteraction, u.DateOfBirth, BirthdayCalendar.TodayInIstanbul());
 
         public async Task<string?> GetBlockReasonAsync(int userId, CancellationToken cancellationToken = default)
         {
@@ -65,9 +93,13 @@ namespace GGHub.Infrastructure.Services
             => _context.Users
                 .AsNoTracking()
                 .Where(u => u.Id == userId)
-                .Select(u => new UserFacts(u.IsAiAgent, u.IsDeleted, u.IsBanned, u.AllowAiInteraction, u.DateOfBirth))
+                .Select(u => new UserFacts(
+                    u.IsAiAgent, u.IsDeleted, u.IsBanned, u.AllowAiInteraction, u.DateOfBirth,
+                    u.AiMessageLevel, u.AiReplyLevel, u.AiFollowEnabled))
                 .FirstOrDefaultAsync(cancellationToken);
 
-        private sealed record UserFacts(bool IsAiAgent, bool IsDeleted, bool IsBanned, bool AllowAiInteraction, DateTime? DateOfBirth);
+        private sealed record UserFacts(
+            bool IsAiAgent, bool IsDeleted, bool IsBanned, bool AllowAiInteraction, DateTime? DateOfBirth,
+            AiInteractionLevel MessageLevel, AiInteractionLevel ReplyLevel, bool FollowEnabled);
     }
 }

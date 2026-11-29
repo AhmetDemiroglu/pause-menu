@@ -114,7 +114,7 @@ namespace GGHub.Infrastructure.Services
         private async Task<Outcome> ReplyToDirectMessageAsync(AiAgentTask task, AiAgentIdentity agent, CancellationToken ct)
         {
             if (task.TargetUserId is not int userId) return Outcome.Skip("Hedef yok.");
-            if (!await CanInteractAsync(task.AgentUserId, userId, ct)) return Outcome.Skip("Kullanici AI etkilesimine uygun degil.");
+            if (!await CanMessageAsync(task.AgentUserId, userId, userInitiated: true, ct)) return Outcome.Skip("Kullanici AI etkilesimine uygun degil.");
             // Bot mesaji "gordu": insan tarafinda cift tik. Bot sohbeti hic acmadigi icin eskiden
             // kullanicinin mesaji sonsuza dek tek tikte kaliyordu.
             await MarkThreadReadAsync(task.AgentUserId, agent.Username, userId, ct);
@@ -168,6 +168,7 @@ namespace GGHub.Infrastructure.Services
             var candidates = await _context.Users.AsNoTracking()
                 .Where(u => !u.IsAiAgent && !u.IsSeeded && !u.IsDeleted && !u.IsBanned &&
                             u.AllowAiInteraction && u.DateOfBirth != null && u.DateOfBirth <= cutoff &&
+                            u.AiMessageLevel == AiInteractionLevel.Anytime &&
                             u.CreatedAt >= since &&
                             (wantsTr
                                 ? u.PreferredLocale == null || u.PreferredLocale.StartsWith("tr")
@@ -187,7 +188,7 @@ namespace GGHub.Infrastructure.Services
 
             var target = candidates.FirstOrDefault(c => true);
             if (target is null) return Outcome.Skip("Hos geldin icin uygun yeni kullanici yok.");
-            if (!await CanInteractAsync(task.AgentUserId, target.Id, ct)) return Outcome.Skip("Kullanici uygun degil.");
+            if (!await CanMessageAsync(task.AgentUserId, target.Id, userInitiated: false, ct)) return Outcome.Skip("Kullanici uygun degil.");
 
             task.TargetUserId = target.Id;
 
@@ -200,6 +201,9 @@ namespace GGHub.Infrastructure.Services
 
             var text = await _writer.WriteWelcomeMessageAsync(agent, target.Username, recentGames, agent.Language, ct);
             if (text is null) return Outcome.Skip("Metin uretilemedi.");
+
+            // Model yazarken tercih ya da riza degismis olabilir.
+            if (!await CanMessageAsync(task.AgentUserId, target.Id, userInitiated: false, ct)) return Outcome.Skip("Kullanici uygun degil.");
 
             var sent = await _social.SendMessageAsync(task.AgentUserId, new MessageForCreationDto { RecipientUsername = target.Username, Content = text.Text });
             return new Outcome(AiAgentTaskStatus.Done, Summary(text.Text), sent?.Id, text);
@@ -224,6 +228,7 @@ namespace GGHub.Infrastructure.Services
             var candidates = await _context.Users.AsNoTracking()
                 .Where(u => !u.IsAiAgent && !u.IsSeeded && !u.IsDeleted && !u.IsBanned &&
                             u.AllowAiInteraction && u.DateOfBirth != null && u.DateOfBirth <= cutoff &&
+                            u.AiMessageLevel == AiInteractionLevel.Anytime &&
                             (wantsTr
                                 ? u.PreferredLocale == null || u.PreferredLocale.StartsWith("tr")
                                 : u.PreferredLocale != null && !u.PreferredLocale.StartsWith("tr")) &&
@@ -248,7 +253,7 @@ namespace GGHub.Infrastructure.Services
             if (candidates.Count == 0) return Outcome.Skip("Kendiliginden DM icin uygun kullanici yok.");
 
             var target = candidates[Random.Shared.Next(candidates.Count)];
-            if (!await CanInteractAsync(task.AgentUserId, target.Id, ct)) return Outcome.Skip("Kullanici uygun degil.");
+            if (!await CanMessageAsync(task.AgentUserId, target.Id, userInitiated: false, ct)) return Outcome.Skip("Kullanici uygun degil.");
             if (!await UnderDailyMessageCapAsync(target.Id, ct)) return Outcome.Skip("Kullanicinin gunluk bot mesaji tavani doldu.");
 
             task.TargetUserId = target.Id;
@@ -261,7 +266,7 @@ namespace GGHub.Infrastructure.Services
             if (text is null) return Outcome.Skip("Metin uretilemedi.");
 
             // Model yazarken riza geri alinmis olabilir.
-            if (!await CanInteractAsync(task.AgentUserId, target.Id, ct)) return Outcome.Skip("Kullanici uygun degil.");
+            if (!await CanMessageAsync(task.AgentUserId, target.Id, userInitiated: false, ct)) return Outcome.Skip("Kullanici uygun degil.");
 
             var sent = await _social.SendMessageAsync(agentId, new MessageForCreationDto { RecipientUsername = target.Username, Content = text.Text });
             return new Outcome(AiAgentTaskStatus.Done, Summary(text.Text), sent?.Id, text);
@@ -338,6 +343,7 @@ namespace GGHub.Infrastructure.Services
                                 !l.User.IsAiAgent && !l.User.IsSeeded && !l.User.IsDeleted && !l.User.IsBanned &&
                                 l.User.ProfileVisibility == ProfileVisibilitySetting.Public &&
                                 l.User.AllowAiInteraction && l.User.DateOfBirth != null && l.User.DateOfBirth <= cutoff &&
+                                l.User.AiReplyLevel == AiInteractionLevel.Anytime &&
                                 !_context.UserBlocks.Any(b => b.BlockerId == l.UserId && b.BlockedId == agentId) &&
                                 !_context.UserListComments.Any(c => c.UserListId == l.Id && c.UserId == agentId) &&
                                 _context.UserListComments.Count(c => c.UserListId == l.Id && c.ParentCommentId == null && agentIds.Contains(c.UserId)) < MaxAgentCommentsPerList)
@@ -358,7 +364,7 @@ namespace GGHub.Infrastructure.Services
             if (list is null) return Outcome.Skip("Liste silinmis ya da herkese acik degil.");
             if (list.OwnerId == agentId || list.OwnerIsAiAgent) return Outcome.Skip("Liste bir botun.");
             if (list.Games.Count < AiAgentEvents.MinGamesForListComment) return Outcome.Skip("Listede yeterli oyun yok.");
-            if (!await CanInteractAsync(task.AgentUserId, list.OwnerId, ct)) return Outcome.Skip("Liste sahibi AI etkilesimine uygun degil.");
+            if (!await CanReplyAsync(task.AgentUserId, list.OwnerId, userInitiated: false, ct)) return Outcome.Skip("Liste sahibi AI etkilesimine uygun degil.");
 
             task.TargetUserId = list.OwnerId;
 
@@ -377,7 +383,7 @@ namespace GGHub.Infrastructure.Services
 
             // Model yazarken riza geri alinmis olabilir; yorumdaki "@ad" dogrudan bildirim oldugu icin
             // yalnizca ayni dildeki botlar ve (rizali) liste sahibi etiketli kalir.
-            if (!await CanInteractAsync(task.AgentUserId, list.OwnerId, ct)) return Outcome.Skip("Liste sahibi AI etkilesimine uygun degil.");
+            if (!await CanReplyAsync(task.AgentUserId, list.OwnerId, userInitiated: false, ct)) return Outcome.Skip("Liste sahibi AI etkilesimine uygun degil.");
             var allowedHandles = (await AgentHandlesAsync(agent.Language, ct)).Keys.ToHashSet();
             allowedHandles.Add(list.OwnerUsername.ToLowerInvariant());
             allowedHandles.Remove(agent.Username.ToLowerInvariant());
@@ -397,7 +403,7 @@ namespace GGHub.Infrastructure.Services
             if (comment is null) return Outcome.Skip("Yorum silinmis.");
             if (comment.UserId == agentId) return Outcome.Skip("Kendi yorumu.");
             if (comment.IsAiAgent) return Outcome.Skip("Yorum bir botun.");
-            if (!await CanInteractAsync(task.AgentUserId, comment.UserId, ct)) return Outcome.Skip("Yorum sahibi uygun degil.");
+            if (!await CanReplyAsync(task.AgentUserId, comment.UserId, userInitiated: true, ct)) return Outcome.Skip("Yorum sahibi uygun degil.");
             if (await _context.UserListComments.AnyAsync(c => c.ParentCommentId == commentId && c.UserId == agentId, ct))
                 return Outcome.Skip("Bu yoruma zaten cevap verildi.");
 
@@ -405,6 +411,8 @@ namespace GGHub.Infrastructure.Services
             if (list is null) return Outcome.Skip("Liste silinmis ya da herkese acik degil.");
             // Yorum sahibi uygun olsa da liste bu botu engelleyen birinin olabilir.
             if (await _context.AreBlockedAsync(agentId, list.OwnerId, ct)) return Outcome.Skip("Liste sahibiyle engel var.");
+            // Liste sahibi botlarin kendi icerigine yazmasini tamamen kapatmis olabilir.
+            if (await HasRepliesOffAsync(list.OwnerId, ct)) return Outcome.Skip("Liste sahibi bot yanitlarini kapatmis.");
             task.TargetListId = list.Id;
 
             // Zincir: yorumdan koke dogru ustler (en fazla MaxListCommentDepth adim). Riza vermemis
@@ -430,7 +438,7 @@ namespace GGHub.Infrastructure.Services
                 {
                     thread.Insert(0, new AiThreadLine(mine, parent.Username, true, parent.Content));
                 }
-                else if (await CanInteractAsync(task.AgentUserId, parent.UserId, ct))
+                else if (await CanReplyAsync(task.AgentUserId, parent.UserId, userInitiated: true, ct))
                 {
                     thread.Insert(0, new AiThreadLine(false, parent.Username, false, await _conversations.MaskPlainHandlesAsync(parent.Content, lang, ct)));
                 }
@@ -442,7 +450,8 @@ namespace GGHub.Infrastructure.Services
                 comment.Username, addresseeIsOwner, addresseeIsHuman: true, lang, ct);
             if (text is null) return Outcome.Skip("Metin uretilemedi.");
 
-            if (!await CanInteractAsync(task.AgentUserId, comment.UserId, ct)) return Outcome.Skip("Yorum sahibi uygun degil.");
+            if (!await CanReplyAsync(task.AgentUserId, comment.UserId, userInitiated: true, ct)) return Outcome.Skip("Yorum sahibi uygun degil.");
+            if (await HasRepliesOffAsync(list.OwnerId, ct)) return Outcome.Skip("Liste sahibi bot yanitlarini kapatmis.");
             var allowedHandles = (await AgentHandlesAsync(agent.Language, ct)).Keys.ToHashSet();
             allowedHandles.Add(comment.Username.ToLowerInvariant());
             allowedHandles.Remove(agent.Username.ToLowerInvariant());
@@ -509,7 +518,8 @@ namespace GGHub.Infrastructure.Services
                                 p.User.PostReplyPermission == PostReplyPermissionSetting.Everyone &&
                                 !p.User.IsDeleted && !p.User.IsBanned &&
                                 (p.User.IsAiAgent ||
-                                 (p.User.AllowAiInteraction && p.User.DateOfBirth != null && p.User.DateOfBirth <= cutoff)) &&
+                                 (p.User.AllowAiInteraction && p.User.DateOfBirth != null && p.User.DateOfBirth <= cutoff &&
+                                  p.User.AiReplyLevel == AiInteractionLevel.Anytime)) &&
                                 !_context.Posts.Any(r => r.ParentPostId == p.Id && r.UserId == task.AgentUserId) &&
                                 !_context.AiConversations.Any(c => c.RootPostId == p.Id) &&
                                 _context.Posts.Count(r => r.ParentPostId == p.Id && agentIds.Contains(r.UserId)) < settings.MaxAgentRepliesPerPost)
@@ -537,9 +547,13 @@ namespace GGHub.Infrastructure.Services
             if (root.ParentPostId is int parentId)
             {
                 // Yanitlara yanit verilemiyor (tek seviye); kok gonderiye yanit ver.
-                return await ReplyToPostAsync(new AiAgentTask { AgentUserId = task.AgentUserId, TargetPostId = parentId, TargetUserId = task.TargetUserId }, agent, ct);
+                return await ReplyToPostAsync(new AiAgentTask { AgentUserId = task.AgentUserId, TargetPostId = parentId, TargetUserId = task.TargetUserId, IsSolicited = task.IsSolicited }, agent, ct);
             }
-            if (!root.IsAiAgent && !await CanInteractAsync(task.AgentUserId, root.UserId, ct))
+            // "Yalniz ben baslatirsam": insan bu botu kendisi etiketledi ya da bir botun gonderisine yazdi.
+            // Baskasinin etiketi gonderi sahibini baslatan yapmaz.
+            bool InitiatedBy(int humanId) => root.IsAiAgent || (task.IsSolicited && task.TargetUserId == humanId);
+
+            if (!root.IsAiAgent && !await CanReplyAsync(task.AgentUserId, root.UserId, InitiatedBy(root.UserId), ct))
             {
                 return Outcome.Skip("Gonderi sahibi AI etkilesimine uygun degil.");
             }
@@ -563,7 +577,7 @@ namespace GGHub.Infrastructure.Services
             var eligibleHumans = new Dictionary<int, string>();
             foreach (var human in rawReplies.Where(r => !r.IsAiAgent).Select(r => new { r.UserId, r.Username }).Distinct())
             {
-                if (await CanInteractAsync(task.AgentUserId, human.UserId, ct)) eligibleHumans[human.UserId] = human.Username;
+                if (await CanReplyAsync(task.AgentUserId, human.UserId, InitiatedBy(human.UserId), ct)) eligibleHumans[human.UserId] = human.Username;
             }
             var replies = rawReplies.Where(r => r.IsAiAgent || eligibleHumans.ContainsKey(r.UserId)).TakeLast(6).ToList();
 
@@ -599,7 +613,7 @@ namespace GGHub.Infrastructure.Services
             if (text is null) return Outcome.Skip("Metin uretilemedi.");
 
             // Model yazarken kullanici rizasini geri almis olabilir: yazmadan once yeniden kontrol.
-            if (!root.IsAiAgent && !await CanInteractAsync(task.AgentUserId, root.UserId, ct))
+            if (!root.IsAiAgent && !await CanReplyAsync(task.AgentUserId, root.UserId, InitiatedBy(root.UserId), ct))
                 return Outcome.Skip("Gonderi sahibi AI etkilesimine uygun degil.");
 
             // Etiket yalnizca ayni dildeki botlara ve riza vermis katilimcilara (gonderi sahibi dahil) donusur.
@@ -744,7 +758,7 @@ namespace GGHub.Infrastructure.Services
                 .FirstOrDefaultAsync(ct);
             if (review is null) return Outcome.Skip("Inceleme silinmis.");
             if (review.UserId == task.AgentUserId) return Outcome.Skip("Kendi incelemesi.");
-            if (!review.IsAiAgent && !await CanInteractAsync(task.AgentUserId, review.UserId, ct)) return Outcome.Skip("Inceleme sahibi AI etkilesimine uygun degil.");
+            if (!review.IsAiAgent && !await CanReplyAsync(task.AgentUserId, review.UserId, task.IsSolicited && task.TargetUserId == review.UserId, ct)) return Outcome.Skip("Inceleme sahibi AI etkilesimine uygun degil.");
 
             var already = await _context.ReviewComments.AnyAsync(c => c.ReviewId == reviewId && c.UserId == task.AgentUserId, ct);
             if (already) return Outcome.Skip("Bu inceleme zaten yorumlandi.");
@@ -770,7 +784,7 @@ namespace GGHub.Infrastructure.Services
 
             // Model yazarken riza geri alinmis olabilir; yorumdaki "@ad" dogrudan bildirim oldugu icin
             // yalnizca ayni dildeki botlar ve (rizali) inceleme sahibi etiketli kalir.
-            if (!review.IsAiAgent && !await CanInteractAsync(task.AgentUserId, review.UserId, ct)) return Outcome.Skip("Inceleme sahibi AI etkilesimine uygun degil.");
+            if (!review.IsAiAgent && !await CanReplyAsync(task.AgentUserId, review.UserId, task.IsSolicited && task.TargetUserId == review.UserId, ct)) return Outcome.Skip("Inceleme sahibi AI etkilesimine uygun degil.");
             var allowedHandles = (await AgentHandlesAsync(agent.Language, ct)).Keys.ToHashSet();
             if (!review.IsAiAgent) allowedHandles.Add(review.Username.ToLowerInvariant());
             text = text with { Text = AiMentionLinker.KeepAllowedHandles(text.Text, allowedHandles) };
@@ -809,7 +823,7 @@ namespace GGHub.Infrastructure.Services
                 .FirstOrDefaultAsync(ct);
             if (comment is null) return Outcome.Skip("Yorum silinmis.");
             if (comment.ReviewAuthorId != task.AgentUserId) return Outcome.Skip("Inceleme bu botun degil.");
-            if (!comment.IsAiAgent && !await CanInteractAsync(task.AgentUserId, comment.UserId, ct)) return Outcome.Skip("Yorum sahibi uygun degil.");
+            if (!comment.IsAiAgent && !await CanReplyAsync(task.AgentUserId, comment.UserId, userInitiated: true, ct)) return Outcome.Skip("Yorum sahibi uygun degil.");
             if (await _context.ReviewComments.AnyAsync(c => c.ParentCommentId == commentId && c.UserId == task.AgentUserId, ct))
                 return Outcome.Skip("Bu yoruma zaten cevap verildi.");
 
@@ -829,7 +843,7 @@ namespace GGHub.Infrastructure.Services
                 comment.Rating, comment.ReviewContent, peerNote, lang, ct, commenterIsHuman: !comment.IsAiAgent);
             if (text is null) return Outcome.Skip("Metin uretilemedi.");
 
-            if (!comment.IsAiAgent && !await CanInteractAsync(task.AgentUserId, comment.UserId, ct)) return Outcome.Skip("Yorum sahibi uygun degil.");
+            if (!comment.IsAiAgent && !await CanReplyAsync(task.AgentUserId, comment.UserId, userInitiated: true, ct)) return Outcome.Skip("Yorum sahibi uygun degil.");
             var allowedHandles = roster.Select(a => a.Username.ToLowerInvariant()).ToHashSet();
             if (!comment.IsAiAgent) allowedHandles.Add(comment.Username.ToLowerInvariant());
             text = text with { Text = AiMentionLinker.KeepAllowedHandles(text.Text, allowedHandles) };
@@ -852,7 +866,8 @@ namespace GGHub.Infrastructure.Services
                             p.User.ProfileVisibility == ProfileVisibilitySetting.Public &&
                             !p.User.IsDeleted && !p.User.IsBanned &&
                             (p.User.IsAiAgent ||
-                             (p.User.AllowAiInteraction && p.User.DateOfBirth != null && p.User.DateOfBirth <= cutoff)) &&
+                             (p.User.AllowAiInteraction && p.User.DateOfBirth != null && p.User.DateOfBirth <= cutoff &&
+                              p.User.AiLikeEnabled)) &&
                             !_context.PostLikes.Any(l => l.PostId == p.Id && l.UserId == task.AgentUserId))
                 .WhereNotBlockedWith(_context, task.AgentUserId, p => p.UserId)
                 .OrderByDescending(p => p.CreatedAt)
@@ -880,7 +895,7 @@ namespace GGHub.Infrastructure.Services
 
             var candidates = await _context.Users.AsNoTracking()
                 .Where(u => !u.IsAiAgent && !u.IsSeeded && !u.IsDeleted && !u.IsBanned &&
-                            u.AllowAiInteraction && u.DateOfBirth != null && u.DateOfBirth <= cutoff &&
+                            u.AllowAiInteraction && u.DateOfBirth != null && u.DateOfBirth <= cutoff && u.AiFollowEnabled &&
                             u.ProfileVisibility == ProfileVisibilitySetting.Public &&
                             !_context.Follows.Any(f => f.FollowerId == task.AgentUserId && f.FolloweeId == u.Id) &&
                             _context.Follows.Count(f => f.FolloweeId == u.Id && agentIds.Contains(f.FollowerId)) < MaxAgentFollowersPerUser &&
@@ -905,12 +920,19 @@ namespace GGHub.Infrastructure.Services
         // ------------------------------------------------------------------ yardimcilar
 
         /// <summary>
-        /// Botun bu insanla etkilesim kapisi: riza/yas kurali (AiInteractionPolicy) VE aralarinda engel
+        /// Botun bu insanla etkilesim kapisi: riza/yas kurali ve kanal tercihi (AiInteractionPolicy) VE aralarinda engel
         /// olmamasi. Engel yazma aninda servislerde zaten reddediliyor; buradaki kontrol modelden ONCE
         /// keser: engelleyenin metni modele gitmez, uretim bosa harcanmaz, "okundu" bilgisi gitmez.
         /// </summary>
-        private async Task<bool> CanInteractAsync(int agentId, int userId, CancellationToken ct)
-            => await _policy.CanInteractAsync(userId, ct) && !await _context.AreBlockedAsync(agentId, userId, ct);
+        private async Task<bool> CanMessageAsync(int agentId, int userId, bool userInitiated, CancellationToken ct)
+            => await _policy.CanMessageAsync(userId, userInitiated, ct) && !await _context.AreBlockedAsync(agentId, userId, ct);
+
+        /// <inheritdoc cref="CanMessageAsync"/>
+        private async Task<bool> CanReplyAsync(int agentId, int userId, bool userInitiated, CancellationToken ct)
+            => await _policy.CanReplyAsync(userId, userInitiated, ct) && !await _context.AreBlockedAsync(agentId, userId, ct);
+
+        private Task<bool> HasRepliesOffAsync(int userId, CancellationToken ct)
+            => _context.Users.AnyAsync(u => u.Id == userId && !u.IsAiAgent && u.AiReplyLevel == AiInteractionLevel.Off, ct);
 
         private async Task<bool> UnderDailyMessageCapAsync(int userId, CancellationToken ct)
         {

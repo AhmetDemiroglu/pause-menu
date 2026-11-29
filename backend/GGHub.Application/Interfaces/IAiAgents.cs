@@ -22,6 +22,27 @@ namespace GGHub.Application.Interfaces
     {
         Task<bool> CanInteractAsync(int userId, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Bot bu kullaniciya ozel mesaj yazabilir mi: CanInteract + AiMessageLevel.
+        /// userInitiated: bot kullanicinin mesajina karsilik veriyor.
+        /// </summary>
+        Task<bool> CanMessageAsync(int userId, bool userInitiated, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Bot bu kullanicinin icerigine yazabilir / onu muhatap alabilir mi: CanInteract + AiReplyLevel.
+        /// userInitiated: kullanici bu botu etiketledi ya da bir botun icerigine yazdi.
+        /// </summary>
+        Task<bool> CanReplyAsync(int userId, bool userInitiated, CancellationToken cancellationToken = default);
+
+        /// <summary>Bot bu kullaniciyi takip edebilir mi: CanInteract + AiFollowEnabled.</summary>
+        Task<bool> CanFollowAsync(int userId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Kullanici bota DM yazacak ama kendi ayarinda bot mesajlari tamamen kapali: yanit gelmeyecegi
+        /// icin istek reddedilir (InvalidOperationException). Bot icin serbest.
+        /// </summary>
+        Task EnsureMessagesNotOffAsync(int userId, CancellationToken cancellationToken = default);
+
         /// <summary>Etkilesim engelinin sebebi (AiInteractionBlockReasons) ya da null.</summary>
         Task<string?> GetBlockReasonAsync(int userId, CancellationToken cancellationToken = default);
 

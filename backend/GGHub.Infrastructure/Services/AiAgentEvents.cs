@@ -16,6 +16,8 @@ namespace GGHub.Infrastructure.Services
     /// Kurallar:
     ///   - Motor kapaliysa (AiSettings.AgentsEnabled) hic gorev yazilmaz.
     ///   - Tetikleyen kullanici UYGUN olmali (AiInteractionPolicy): DOB, 18+, ayar acik.
+    ///   - Kullanicinin kanal tercihi (AiMessageLevel / AiReplyLevel) "yalniz ben baslatirsam" ise bot
+    ///     yalnizca etiket, yanit ya da DM'e karsilik verir; "hic" ise gorev acilmaz.
     ///   - Bot DM'ine yanit 20-60 sn; bot gonderisine yanit ya da bot etiketlenmesi 1-5 dk;
     ///     kullanicinin ILK gonderisi/incelemesi kesin, sonrakiler olasilikla.
     ///   - Gonderi basina bot yaniti ve kullanici basina gunluk bot tepkisi tavanli.
@@ -64,7 +66,7 @@ namespace GGHub.Infrastructure.Services
                 var agents = await _directory.GetAgentIdsAsync();
                 if (!agents.Contains(recipientId) || agents.Contains(senderId)) return;
                 if (!await IsEnabledAgentAsync(recipientId)) return;
-                if (!await _policy.CanInteractAsync(senderId)) return;
+                if (!await _policy.CanMessageAsync(senderId, userInitiated: true)) return;
 
                 // Bekleyen yanit varsa yenisini acma: motor yanit yazarken konusmanin son
                 // mesajlarini zaten okuyor; art arda uc mesaja uc ayri yanit gelmesin.
@@ -87,7 +89,7 @@ namespace GGHub.Infrastructure.Services
 
                 // Kisa gecikme: kullanici DM'de cevap bekler (gonderi yanitlarindaki dakikalar burada uzun).
                 await AddTaskAsync(recipientId, AiAgentTaskType.ReplyToDirectMessage, TimeSpan.FromSeconds(Random.Shared.Next(5, 16)),
-                    targetUserId: senderId, triggerMessageId: messageId);
+                    targetUserId: senderId, triggerMessageId: messageId, isSolicited: true);
             }
             catch (Exception ex)
             {
@@ -104,7 +106,7 @@ namespace GGHub.Infrastructure.Services
 
                 var agents = await _directory.GetAgentIdsAsync();
                 if (agents.Contains(authorId)) return;
-                if (!await _policy.CanInteractAsync(authorId)) return;
+                if (!await _policy.CanReplyAsync(authorId, userInitiated: true)) return;
 
                 var rootId = parentPostId ?? postId;
                 var responders = new List<int>();
@@ -137,13 +139,14 @@ namespace GGHub.Infrastructure.Services
                         if (!await IsEnabledAgentAsync(agentId)) continue;
                         if (!await UnderPostCapAsync(rootId, settings.MaxAgentRepliesPerPost)) break;
                         await AddTaskAsync(agentId, AiAgentTaskType.ReplyToPost, TimeSpan.FromSeconds(Random.Shared.Next(60, 301)),
-                            targetUserId: authorId, targetPostId: rootId);
+                            targetUserId: authorId, targetPostId: rootId, isSolicited: true);
                     }
                     return;
                 }
 
                 // (c) Kok gonderi: ilk gonderi kesin, sonrakiler olasilikla.
                 if (parentPostId.HasValue) return;
+                if (!await _policy.CanReplyAsync(authorId, userInitiated: false)) return;
 
                 var rootCount = await _context.Posts.CountAsync(p =>
                     p.UserId == authorId && p.ParentPostId == null && p.RepostOfPostId == null);
@@ -174,7 +177,7 @@ namespace GGHub.Infrastructure.Services
 
                 var agents = await _directory.GetAgentIdsAsync();
                 if (agents.Contains(authorId)) return;
-                if (!await _policy.CanInteractAsync(authorId)) return;
+                if (!await _policy.CanReplyAsync(authorId, userInitiated: true)) return;
                 if (!await UnderUserDailyCapAsync(authorId)) return;
 
                 var content = await _context.Reviews.AsNoTracking().Where(r => r.Id == reviewId).Select(r => r.Content).FirstOrDefaultAsync();
@@ -186,10 +189,12 @@ namespace GGHub.Infrastructure.Services
                     foreach (var agentId in mentioned.Take(2))
                     {
                         await AddTaskAsync(agentId, AiAgentTaskType.CommentOnReview, TimeSpan.FromSeconds(Random.Shared.Next(60, 301)),
-                            targetUserId: authorId, targetReviewId: reviewId);
+                            targetUserId: authorId, targetReviewId: reviewId, isSolicited: true);
                     }
                     return;
                 }
+
+                if (!await _policy.CanReplyAsync(authorId, userInitiated: false)) return;
 
                 // (b) Etiket yok: ilk inceleme kesin, sonrakiler olasilikla; metnin dilindeki bir bot.
                 var reviewCount = await _context.Reviews.CountAsync(r => r.UserId == authorId);
@@ -217,7 +222,7 @@ namespace GGHub.Infrastructure.Services
 
                 var agents = await _directory.GetAgentIdsAsync();
                 if (agents.Contains(authorId)) return;
-                if (!await _policy.CanInteractAsync(authorId)) return;
+                if (!await _policy.CanReplyAsync(authorId, userInitiated: true)) return;
 
                 // Yalniz BOTUN incelemesine gelen yorum: inceleme sahibi bot tek seviye cevap verir
                 // (islenirken AiAgentTaskProcessor.ReplyToReviewCommentAsync). Baska birinin incelemesindeki
@@ -234,7 +239,7 @@ namespace GGHub.Infrastructure.Services
                 if (pending) return;
 
                 await AddTaskAsync(botId, AiAgentTaskType.CommentOnReview, TimeSpan.FromSeconds(Random.Shared.Next(60, 301)),
-                    targetUserId: authorId, targetReviewId: reviewId, targetCommentId: commentId);
+                    targetUserId: authorId, targetReviewId: reviewId, targetCommentId: commentId, isSolicited: true);
             }
             catch (Exception ex)
             {
@@ -250,7 +255,7 @@ namespace GGHub.Infrastructure.Services
 
                 var agents = await _directory.GetAgentIdsAsync();
                 if (agents.Contains(authorId)) return;
-                if (!await _policy.CanInteractAsync(authorId)) return;
+                if (!await _policy.CanReplyAsync(authorId, userInitiated: true)) return;
 
                 // Bot yalnizca herkese acik listede konusur (takipciye ozel listeyi gormesi icin
                 // sahibini takip etmesi gerekirdi; gizli listede hic isi yok).
@@ -286,7 +291,7 @@ namespace GGHub.Infrastructure.Services
                 foreach (var agentId in responders)
                 {
                     await AddTaskAsync(agentId, AiAgentTaskType.CommentOnList, TimeSpan.FromSeconds(Random.Shared.Next(60, 301)),
-                        targetUserId: authorId, targetCommentId: commentId, targetListId: listId);
+                        targetUserId: authorId, targetCommentId: commentId, targetListId: listId, isSolicited: true);
                 }
             }
             catch (Exception ex)
@@ -312,7 +317,7 @@ namespace GGHub.Infrastructure.Services
 
                 // Yalnizca esige ULASILDIGI anda: 4. ve sonraki oyunlar yeniden tetiklemez.
                 if (list.GameCount != MinGamesForListComment) return;
-                if (!await _policy.CanInteractAsync(ownerId)) return;
+                if (!await _policy.CanReplyAsync(ownerId, userInitiated: false)) return;
                 if (!await UnderUserDailyCapAsync(ownerId)) return;
 
                 // Liste basina tek kendiliginden yorum (oyun cikarip yeniden eklemek tekrar ettirmez).
@@ -412,7 +417,7 @@ namespace GGHub.Infrastructure.Services
         private async Task AddTaskAsync(
             int agentId, AiAgentTaskType type, TimeSpan delay,
             int? targetUserId = null, int? targetPostId = null, int? targetReviewId = null, int? triggerMessageId = null,
-            int? targetCommentId = null, int? targetListId = null)
+            int? targetCommentId = null, int? targetListId = null, bool isSolicited = false)
         {
             // Botla arasinda engel olan kullanici icin gorev hic acilmaz (etiket, DM, yanit, liste yorumu).
             if (targetUserId is int human && await _context.AreBlockedAsync(agentId, human)) return;
@@ -428,6 +433,7 @@ namespace GGHub.Infrastructure.Services
                 TargetCommentId = targetCommentId,
                 TargetListId = targetListId,
                 TriggerMessageId = triggerMessageId,
+                IsSolicited = isSolicited,
                 ScheduledAt = DateTime.UtcNow + delay,
                 CreatedAt = DateTime.UtcNow
             };

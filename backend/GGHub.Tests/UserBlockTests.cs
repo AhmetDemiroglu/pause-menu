@@ -789,19 +789,7 @@ public sealed class UserBlockTests(GamificationFixture fx) : IAsyncLifetime
         var guestComment = await ListCommentAsync(list.Id, guest.Id);
         await AddAsync(new UserBlock { BlockerId = human.Id, BlockedId = bot.Id });
 
-        async Task<AiAgentTaskStatus> Process(AiAgentTask task, int? botId = null)
-        {
-            using var scope = _provider.CreateScope();
-            var sp = scope.ServiceProvider;
-            var processor = new AiAgentTaskProcessor(
-                sp.GetRequiredService<GGHubDbContext>(), sp.GetRequiredService<PostService>(), sp.GetRequiredService<ISocialService>(),
-                sp.GetRequiredService<IReviewService>(), sp.GetRequiredService<IReviewCommentService>(), sp.GetRequiredService<IUserListCommentService>(),
-                null!, sp.GetRequiredService<IAiInteractionPolicy>(), sp.GetRequiredService<IAiAgentDirectory>(),
-                sp.GetRequiredService<IAiSettingsProvider>(), sp.GetRequiredService<AiConversationService>(), _hub,
-                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<AiAgentTaskProcessor>>());
-            task.AgentUserId = botId ?? bot.Id;
-            return (await processor.ProcessAsync(task, CancellationToken.None)).Status;
-        }
+        Task<AiAgentTaskStatus> Process(AiAgentTask task, int? botId = null) => ProcessTaskAsync(task, botId ?? bot.Id);
 
         Assert.Equal(AiAgentTaskStatus.Skipped, await Process(new AiAgentTask { Type = AiAgentTaskType.ReplyToDirectMessage, TargetUserId = human.Id, TriggerMessageId = message.Id }));
         Assert.Equal(AiAgentTaskStatus.Skipped, await Process(new AiAgentTask { Type = AiAgentTaskType.ReplyToPost, TargetUserId = human.Id, TargetPostId = post.Id }));
@@ -825,6 +813,212 @@ public sealed class UserBlockTests(GamificationFixture fx) : IAsyncLifetime
         // Engelsiz bot gonderiyi secip modele (null yazar) kadar gelir.
         await Assert.ThrowsAsync<NullReferenceException>(() => Process(new AiAgentTask { Type = AiAgentTaskType.ReplyToPost }, openBot.Id));
         Assert.False(await db.PostLikes.AnyAsync(l => l.UserId == bot.Id));
+    }
+
+    /// <summary>Gorevi gercek islemciyle calistirir. Yazar (LLM) null: kapilari asan gorev NullReferenceException verir.</summary>
+    private async Task<AiAgentTaskStatus> ProcessTaskAsync(AiAgentTask task, int botId)
+    {
+        using var scope = _provider.CreateScope();
+        var sp = scope.ServiceProvider;
+        var processor = new AiAgentTaskProcessor(
+            sp.GetRequiredService<GGHubDbContext>(), sp.GetRequiredService<PostService>(), sp.GetRequiredService<ISocialService>(),
+            sp.GetRequiredService<IReviewService>(), sp.GetRequiredService<IReviewCommentService>(), sp.GetRequiredService<IUserListCommentService>(),
+            null!, sp.GetRequiredService<IAiInteractionPolicy>(), sp.GetRequiredService<IAiAgentDirectory>(),
+            sp.GetRequiredService<IAiSettingsProvider>(), sp.GetRequiredService<AiConversationService>(), _hub,
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<AiAgentTaskProcessor>>());
+        task.AgentUserId = botId;
+        return (await processor.ProcessAsync(task, CancellationToken.None)).Status;
+    }
+
+    private Task<User> ConsentingAsync(Action<User>? configure = null) => MemberAsync(u =>
+    {
+        u.AllowAiInteraction = true;
+        u.DateOfBirth = new DateTime(1990, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        configure?.Invoke(u);
+    });
+
+    /// <summary>Olay kancasi acar mi: etiket/yanit/DM "kullanici baslatti", ilk inceleme ve liste kendiliginden.</summary>
+    [Theory]
+    [InlineData(AiInteractionLevel.Anytime, true, true)]
+    [InlineData(AiInteractionLevel.OnlyWhenIStart, true, false)]
+    [InlineData(AiInteractionLevel.Off, false, false)]
+    public async Task Bot_reactions_follow_the_reply_preference(AiInteractionLevel level, bool solicited, bool spontaneous)
+    {
+        var bot = await BotAsync();
+        var game = await fx.CreateGameAsync();
+        await Run<IAiSettingsProvider>(s => s.UpdateAsync(x => x.AgentsEnabled = true));
+        try
+        {
+            async Task Check(bool expected, bool isSolicited, Func<User, Task> act)
+            {
+                var human = await ConsentingAsync(u => u.AiReplyLevel = level);
+                await act(human);
+                await using var db = fx.CreateContext();
+                var tasks = await db.AiAgentTasks.Where(t => t.TargetUserId == human.Id).ToListAsync();
+                if (!expected) { Assert.Empty(tasks); return; }
+                Assert.Equal(isSolicited, Assert.Single(tasks).IsSolicited);
+            }
+
+            // Kullanici baslatti
+            await Check(solicited, true, async h => { var p = await PostAsync(h.Id); await Run<IAiAgentEvents>(s => s.OnPostCreatedAsync(p.Id, h.Id, null, new[] { bot.Id })); });
+            await Check(solicited, true, async h => { var r = await PostAsync(bot.Id); var p = await PostAsync(h.Id, parentId: r.Id); await Run<IAiAgentEvents>(s => s.OnPostCreatedAsync(p.Id, h.Id, r.Id, Array.Empty<int>())); });
+            await Check(solicited, true, async h => { var r = await fx.CreateReviewAsync(h.Id, game.Id, $"@{bot.Username} ne dersin"); await Run<IAiAgentEvents>(s => s.OnReviewCreatedAsync(r.Id, h.Id)); });
+            await Check(solicited, true, async h => { var r = await ReviewAsync(bot.Id); var c = await ReviewCommentAsync(r.Id, h.Id); await Run<IAiAgentEvents>(s => s.OnReviewCommentCreatedAsync(r.Id, c.Id, h.Id)); });
+            await Check(solicited, true, async h => { var l = await ListAsync(_third.Id); var root = await ListCommentAsync(l.Id, bot.Id); var c = await ListCommentAsync(l.Id, h.Id, root.Id); await Run<IAiAgentEvents>(s => s.OnListCommentCreatedAsync(l.Id, c.Id, h.Id, root.Id)); });
+            // Bot kendiliginden (ilk gonderi, ilk inceleme, ilk dolu liste: olasiliksiz)
+            await Check(spontaneous, false, async h => { var p = await PostAsync(h.Id); await Run<IAiAgentEvents>(s => s.OnPostCreatedAsync(p.Id, h.Id, null, Array.Empty<int>())); });
+            await Check(spontaneous, false, async h => { var r = await fx.CreateReviewAsync(h.Id, game.Id, "ilk incelemem"); await Run<IAiAgentEvents>(s => s.OnReviewCreatedAsync(r.Id, h.Id)); });
+            await Check(spontaneous, false, async h => { var l = await FilledListAsync(h.Id); await Run<IAiAgentEvents>(s => s.OnListGameAddedAsync(l.Id, h.Id)); });
+        }
+        finally
+        {
+            await Run<IAiSettingsProvider>(s => s.UpdateAsync(x => x.AgentsEnabled = false));
+        }
+    }
+
+    private async Task<UserList> FilledListAsync(int ownerId)
+    {
+        var list = await ListAsync(ownerId);
+        for (var i = 0; i < 3; i++) await AddAsync(new UserListGame { UserListId = list.Id, GameId = (await fx.CreateGameAsync()).Id, AddedAt = DateTime.UtcNow });
+        return list;
+    }
+
+    /// <summary>Tercih gorev kuyruktayken degistiyse islemci modele gitmeden birakir.</summary>
+    [Theory]
+    [InlineData(AiInteractionLevel.Anytime, true, true)]
+    [InlineData(AiInteractionLevel.OnlyWhenIStart, true, false)]
+    [InlineData(AiInteractionLevel.Off, false, false)]
+    public async Task Bot_processor_follows_the_reply_preference(AiInteractionLevel level, bool solicited, bool spontaneous)
+    {
+        var bot = await BotAsync();
+
+        async Task Check(bool reachesModel, AiAgentTask task)
+        {
+            if (reachesModel) await Assert.ThrowsAsync<NullReferenceException>(() => ProcessTaskAsync(task, bot.Id));
+            else Assert.Equal(AiAgentTaskStatus.Skipped, await ProcessTaskAsync(task, bot.Id));
+        }
+
+        foreach (var isSolicited in new[] { true, false })
+        {
+            var expected = isSolicited ? solicited : spontaneous;
+            var human = await ConsentingAsync(u => u.AiReplyLevel = level);
+            var post = await PostAsync(human.Id);
+            var review = await ReviewAsync(human.Id);
+            await Check(expected, new AiAgentTask { Type = AiAgentTaskType.ReplyToPost, TargetUserId = human.Id, TargetPostId = post.Id, IsSolicited = isSolicited });
+            await Check(expected, new AiAgentTask { Type = AiAgentTaskType.CommentOnReview, TargetUserId = human.Id, TargetReviewId = review.Id, IsSolicited = isSolicited });
+        }
+
+        var owner = await ConsentingAsync(u => u.AiReplyLevel = level);
+        var ownerList = await FilledListAsync(owner.Id);
+        await Check(spontaneous, new AiAgentTask { Type = AiAgentTaskType.CommentOnList, TargetUserId = owner.Id, TargetListId = ownerList.Id });
+
+        var botReview = await ReviewAsync(bot.Id);
+        var comment = await ReviewCommentAsync(botReview.Id, owner.Id);
+        await Check(solicited, new AiAgentTask { Type = AiAgentTaskType.CommentOnReview, TargetUserId = owner.Id, TargetReviewId = botReview.Id, TargetCommentId = comment.Id, IsSolicited = true });
+
+        // Baskasinin etiketi gonderi/liste sahibini "baslatan" yapmaz.
+        var guest = await ConsentingAsync();
+        var ownerPost = await PostAsync(owner.Id);
+        await PostAsync(guest.Id, parentId: ownerPost.Id);
+        await Check(level == AiInteractionLevel.Anytime, new AiAgentTask { Type = AiAgentTaskType.ReplyToPost, TargetUserId = guest.Id, TargetPostId = ownerPost.Id, IsSolicited = true });
+        var guestComment = await ListCommentAsync(ownerList.Id, guest.Id);
+        await Check(level != AiInteractionLevel.Off, new AiAgentTask { Type = AiAgentTaskType.CommentOnList, TargetUserId = guest.Id, TargetListId = ownerList.Id, TargetCommentId = guestComment.Id, IsSolicited = true });
+    }
+
+    [Theory]
+    [InlineData(AiInteractionLevel.Anytime, true, true)]
+    [InlineData(AiInteractionLevel.OnlyWhenIStart, true, false)]
+    [InlineData(AiInteractionLevel.Off, false, false)]
+    public async Task Bot_messages_follow_the_message_preference(AiInteractionLevel level, bool replies, bool unsolicited)
+    {
+        // Kendiliginden DM adayi yalniz bu kisi olsun.
+        await using (var db = fx.CreateContext())
+            await db.Users.Where(u => u.AllowAiInteraction).ExecuteUpdateAsync(x => x.SetProperty(u => u.AllowAiInteraction, false));
+        var human = await ConsentingAsync(u =>
+        {
+            u.AiMessageLevel = level;
+            u.PreferredLocale = AiLanguage.Viewer() == AiLanguage.Tr ? "tr" : "en-US";
+            u.MessageSetting = MessagePrivacySetting.Everyone;
+        });
+        var bot = await BotAsync();
+        var max = (await Run<IAiSettingsProvider, AiSettings>(s => s.GetAsync())).MaxUnsolicitedDmPerUserPerWeek;
+        await Run<IAiSettingsProvider>(s => s.UpdateAsync(x => { x.AgentsEnabled = true; x.MaxUnsolicitedDmPerUserPerWeek = 5; }));
+        try
+        {
+            foreach (var type in new[] { AiAgentTaskType.WelcomeDirectMessage, AiAgentTaskType.CasualDirectMessage })
+            {
+                if (unsolicited) await Assert.ThrowsAsync<NullReferenceException>(() => ProcessTaskAsync(new AiAgentTask { Type = type }, bot.Id));
+                else Assert.Equal(AiAgentTaskStatus.Skipped, await ProcessTaskAsync(new AiAgentTask { Type = type }, bot.Id));
+            }
+
+            Task<MessageDto?> Send(int from, string to) => Run<ISocialService, MessageDto?>(s => s.SendMessageAsync(from, new MessageForCreationDto { RecipientUsername = to, Content = "selam" }));
+            if (replies)
+            {
+                Assert.NotNull(await Send(human.Id, bot.Username));
+                await Run<IAiAgentEvents>(s => s.OnDirectMessageAsync(human.Id, bot.Id, 1));
+                await Assert.ThrowsAsync<NullReferenceException>(() => ProcessTaskAsync(new AiAgentTask { Type = AiAgentTaskType.ReplyToDirectMessage, TargetUserId = human.Id }, bot.Id));
+                Assert.NotNull(await Send(bot.Id, human.Username));
+            }
+            else
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Send(human.Id, bot.Username));
+                await Run<IAiAgentEvents>(s => s.OnDirectMessageAsync(human.Id, bot.Id, 1));
+                Assert.Equal(AiAgentTaskStatus.Skipped, await ProcessTaskAsync(new AiAgentTask { Type = AiAgentTaskType.ReplyToDirectMessage, TargetUserId = human.Id }, bot.Id));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Send(bot.Id, human.Username));
+            }
+            await using var db = fx.CreateContext();
+            Assert.Equal(replies, await db.AiAgentTasks.AnyAsync(t => t.TargetUserId == human.Id && t.Type == AiAgentTaskType.ReplyToDirectMessage));
+        }
+        finally
+        {
+            await Run<IAiSettingsProvider>(s => s.UpdateAsync(x => { x.AgentsEnabled = false; x.MaxUnsolicitedDmPerUserPerWeek = max; }));
+        }
+    }
+
+    [Fact]
+    public async Task Follow_and_like_permissions_and_the_endpoint()
+    {
+        var bot = await BotAsync();
+        var human = await ConsentingAsync();
+        await FollowRowAsync(bot.Id, human.Id);
+        await FollowRowAsync(human.Id, bot.Id);
+        var post = await PostAsync(human.Id);
+
+        async Task<T> Profiles<T>(Func<ProfileService, Task<T>> work)
+        {
+            using var scope = _provider.CreateScope();
+            var sp = scope.ServiceProvider;
+            return await work(new ProfileService(sp.GetRequiredService<GGHubDbContext>(), null!, sp.GetRequiredService<IUserDtoEnricher>(),
+                sp.GetRequiredService<IAiInteractionPolicy>(), null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<ProfileService>.Instance, sp.GetRequiredService<IGamificationService>()));
+        }
+
+        var before = await Profiles(s => s.GetProfileAsync(human.Id));
+        Assert.Equal((AiInteractionLevel.Anytime, AiInteractionLevel.Anytime, true, true), (before!.AiMessageLevel, before.AiReplyLevel, before.AiFollowEnabled, before.AiLikeEnabled));
+
+        var after = await Profiles(s => s.UpdateAiPreferencesAsync(human.Id, new AiPreferencesDto { MessageLevel = AiInteractionLevel.Off, AllowFollow = false, AllowLike = false }));
+        Assert.Equal((AiInteractionLevel.Off, AiInteractionLevel.Anytime, false, false), (after!.AiMessageLevel, after.AiReplyLevel, after.AiFollowEnabled, after.AiLikeEnabled));
+        Assert.True(after.AllowAiInteraction);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Profiles(s => s.UpdateAiPreferencesAsync(human.Id, new AiPreferencesDto { ReplyLevel = (AiInteractionLevel)9 })));
+
+        // Baskasi bu tercihleri gormez.
+        var seen = await Profiles(s => s.GetProfileByUsernameAsync(human.Username, _third.Id));
+        Assert.Null(seen!.AiMessageLevel);
+        Assert.Null(seen.AiFollowEnabled);
+
+        await using var db = fx.CreateContext();
+        Assert.False(await db.Follows.AnyAsync(f => f.FollowerId == bot.Id && f.FolloweeId == human.Id));
+        Assert.True(await db.Follows.AnyAsync(f => f.FollowerId == human.Id && f.FolloweeId == bot.Id));
+        Assert.False(await Run<ISocialService, bool>(s => s.FollowUserAsync(bot.Id, human.Username)));
+
+        // Begeni ve takip gorevleri tek aday kapaliyken bos doner.
+        await db.Users.Where(u => u.Id != human.Id && u.AllowAiInteraction).ExecuteUpdateAsync(x => x.SetProperty(u => u.AllowAiInteraction, false));
+        await db.Posts.Where(p => p.User.IsAiAgent).ExecuteDeleteAsync();
+        Assert.Equal(AiAgentTaskStatus.Skipped, await ProcessTaskAsync(new AiAgentTask { Type = AiAgentTaskType.LikePost }, bot.Id));
+        Assert.Equal(AiAgentTaskStatus.Skipped, await ProcessTaskAsync(new AiAgentTask { Type = AiAgentTaskType.FollowUser }, bot.Id));
+        await db.Users.Where(u => u.Id == human.Id).ExecuteUpdateAsync(x => x.SetProperty(u => u.AiLikeEnabled, true).SetProperty(u => u.AiFollowEnabled, true));
+        Assert.Equal(AiAgentTaskStatus.Done, await ProcessTaskAsync(new AiAgentTask { Type = AiAgentTaskType.LikePost }, bot.Id));
+        Assert.Equal(AiAgentTaskStatus.Done, await ProcessTaskAsync(new AiAgentTask { Type = AiAgentTaskType.FollowUser }, bot.Id));
+        Assert.True(await db.PostLikes.AnyAsync(l => l.PostId == post.Id && l.UserId == bot.Id));
     }
 
     [Fact]
