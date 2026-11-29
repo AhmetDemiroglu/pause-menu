@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace GGHub.Application.Dtos
 {
@@ -22,6 +23,11 @@ namespace GGHub.Application.Dtos
 
         public int ImageCount { get; set; }
         public bool HasPoll { get; set; }
+
+        /// <summary>Moderator dosyayi gormeden karar veremez.</summary>
+        public List<string> ImageUrls { get; set; } = new();
+        public string? VideoUrl { get; set; }
+        public string? VideoPosterUrl { get; set; }
 
         /// <summary>Yanit ise ana gonderi kimligi; kok gonderide null.</summary>
         public int? ParentPostId { get; set; }

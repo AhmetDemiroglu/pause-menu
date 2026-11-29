@@ -50,7 +50,12 @@ namespace GGHub.Application.Dtos
         /// <summary>Repost ise kaynak gonderi. Ic ice repost olmaz, tek seviye.</summary>
         public PostDto? RepostOf { get; set; }
 
+        /// <summary>
+        /// Video gonderisinde kapak gorseli BURAYA da konur: video tanimayan eski surumler kapagi gosterir,
+        /// paylasim gorseli de kapaktan gelir. Video dolu ise istemci gorselleri cizmez.
+        /// </summary>
         public List<PostImageDto> Images { get; set; } = new();
+        public PostVideoDto? Video { get; set; }
         public List<PostMentionDto> Mentions { get; set; } = new();
         public PostPollDto? Poll { get; set; }
     }
@@ -125,6 +130,9 @@ namespace GGHub.Application.Dtos
         public List<string> ImageUrls { get; set; } = new();
 
         public PostPollForCreationDto? Poll { get; set; }
+
+        /// <summary>Onceden yuklenip tamamlanmis video (POST api/posts/videos). Gorsel ve anketle birlikte olmaz.</summary>
+        public int? VideoId { get; set; }
 
         /// <summary>Yanitsa ana gonderi kimligi.</summary>
         public int? ParentPostId { get; set; }

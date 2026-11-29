@@ -53,6 +53,8 @@ public sealed class UserBlockTests(GamificationFixture fx) : IAsyncLifetime
         services.AddScoped<IGamificationService>(sp => sp.GetRequiredService<GamificationService>());
         services.AddScoped<IUserSuggestionService, UserSuggestionService>();
         services.AddScoped<ISocialService, SocialService>();
+        services.AddSingleton<IMediaStore, FakeMediaStore>();
+        services.AddScoped<GGHub.Infrastructure.Services.Media.PostMediaCleaner>();
         services.AddScoped<PostService>();
         services.AddScoped<IPostService>(sp => sp.GetRequiredService<PostService>());
         services.AddScoped<IReviewService, ReviewService>();

@@ -1,5 +1,6 @@
 ﻿using GGHub.Core.Enums;
 using System;
+using System.Collections.Generic;
 
 namespace GGHub.Application.Dtos
 {
@@ -18,6 +19,10 @@ namespace GGHub.Application.Dtos
         public string? ReporterProfileImage { get; set; }
         public string ReportedContent { get; set; }
         public string ReportedEntityTitle { get; set; }
+        /// <summary>Raporlanan gonderinin dosyalari (yalniz EntityType "Post").</summary>
+        public List<string> ReportedImageUrls { get; set; } = new();
+        public string? ReportedVideoUrl { get; set; }
+        public string? ReportedVideoPosterUrl { get; set; }
         public int AccusedUserId { get; set; }
         public string AccusedUsername { get; set; }
         public string? AccusedProfileImage { get; set; }

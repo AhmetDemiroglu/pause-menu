@@ -7,6 +7,7 @@ using GGHub.Core.Enums;
 using GGHub.Core.Specifications;
 using GGHub.Infrastructure.Localization;
 using GGHub.Infrastructure.Persistence;
+using GGHub.Infrastructure.Services.Media;
 using Microsoft.EntityFrameworkCore;
 
 namespace GGHub.Infrastructure.Services
@@ -28,6 +29,8 @@ namespace GGHub.Infrastructure.Services
         private readonly IAiAgentEvents _aiEvents;
         private readonly IAiInteractionPolicy _aiPolicy;
         private readonly IGamificationService _gamificationService;
+        private readonly IMediaStore _mediaStore;
+        private readonly PostMediaCleaner _mediaCleaner;
 
         public PostService(
             GGHubDbContext context,
@@ -36,7 +39,9 @@ namespace GGHub.Infrastructure.Services
             IUserDtoEnricher userDtoEnricher,
             IAiAgentEvents aiEvents,
             IAiInteractionPolicy aiPolicy,
-            IGamificationService gamificationService)
+            IGamificationService gamificationService,
+            IMediaStore mediaStore,
+            PostMediaCleaner mediaCleaner)
         {
             _context = context;
             _notificationService = notificationService;
@@ -45,6 +50,8 @@ namespace GGHub.Infrastructure.Services
             _aiEvents = aiEvents;
             _aiPolicy = aiPolicy;
             _gamificationService = gamificationService;
+            _mediaStore = mediaStore;
+            _mediaCleaner = mediaCleaner;
         }
 
         // ------------------------------------------------------------------
@@ -63,8 +70,11 @@ namespace GGHub.Infrastructure.Services
                 throw new InvalidOperationException(AppValidationText.PostImageCount);
 
             var hasPoll = dto.Poll != null && dto.Poll.Options.Count > 0;
-            if (content == null && imageUrls.Count == 0 && !hasPoll)
+            if (content == null && imageUrls.Count == 0 && !hasPoll && !dto.VideoId.HasValue)
                 throw new InvalidOperationException(AppValidationText.PostEmpty);
+
+            if (dto.VideoId.HasValue && (imageUrls.Count > 0 || hasPoll))
+                throw new InvalidOperationException(AppText.Get("video.alone"));
 
             // Yanit dogrulamasi. Yanit ZINCIRI BILEREK tek seviye: yanita yanit
             // verilemez. X'te de yanitlar tek bir iplik altinda duz duruyor;
@@ -204,17 +214,37 @@ namespace GGHub.Infrastructure.Services
                 post.Poll = poll;
             }
 
+            if (dto.VideoId.HasValue)
+            {
+                var video = await _context.PostVideos.FirstOrDefaultAsync(v =>
+                    v.Id == dto.VideoId.Value && v.UserId == userId &&
+                    v.Status == PostVideoStatus.Ready && v.PostId == null);
+                if (video == null) throw new InvalidOperationException(AppText.Get("video.notReady"));
+
+                video.Status = PostVideoStatus.Attached;
+                video.AttachedAt = DateTime.UtcNow;
+                post.Video = video;
+            }
+
             _context.Posts.Add(post);
 
             // Yanit sayaci ana gonderiyle AYNI SaveChanges icinde artiyor;
             // ayri cagri olsaydi arada bir hata sayaci kalici olarak kaydirirdi.
             if (parent != null) parent.ReplyCount += 1;
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException) when (dto.VideoId.HasValue)
+            {
+                // Ayni video ayni anda baska bir gonderiye baglandi ya da temizlendi.
+                throw new InvalidOperationException(AppText.Get("video.notReady"));
+            }
 
-            // Gonderi XP'si: en az 10 karakter, gorsel ya da anket. Bos/tek kelimelik gonderi sayilmaz.
+            // Gonderi XP'si: en az 10 karakter, gorsel, video ya da anket. Bos/tek kelimelik gonderi sayilmaz.
             var qualifies = (post.Content?.Trim().Length ?? 0) >= (GGHub.Core.Gamification.GamificationCatalog.Rule("post").MinLength ?? 0) ||
-                post.Images.Count > 0 || post.Poll != null;
+                post.Images.Count > 0 || post.Video != null || post.Poll != null;
             await _gamificationService.OnPostCreatedAsync(userId, post.Id, qualifies);
 
             await NotifyOnCreateAsync(post, parent, userId, parsed, resolved);
@@ -342,8 +372,13 @@ namespace GGHub.Infrastructure.Services
             }
 
             var ownerId = post.UserId;
+
+            // Yanitlar ve repost'lar cascade ile gidecek: dosya listesi silmeden ONCE toplanir.
+            var media = await _mediaCleaner.CollectForPostAsync(postId);
+
             _context.Posts.Remove(post);
             await _context.SaveChangesAsync();
+            await _mediaCleaner.DeleteAsync(media);
 
             if (!post.RepostOfPostId.HasValue)
             {
@@ -660,11 +695,13 @@ namespace GGHub.Infrastructure.Services
             query
                 .Include(p => p.User)
                 .Include(p => p.Images)
+                .Include(p => p.Video)
                 .Include(p => p.Mentions)
                 .Include(p => p.Poll!).ThenInclude(poll => poll.Options)
                 .Include(p => p.ParentPost!).ThenInclude(pp => pp.User)
                 .Include(p => p.RepostOfPost!).ThenInclude(rp => rp.User)
                 .Include(p => p.RepostOfPost!).ThenInclude(rp => rp.Images)
+                .Include(p => p.RepostOfPost!).ThenInclude(rp => rp.Video)
                 .Include(p => p.RepostOfPost!).ThenInclude(rp => rp.Mentions)
                 .Include(p => p.RepostOfPost!).ThenInclude(rp => rp.Poll!).ThenInclude(poll => poll.Options)
                 .AsSplitQuery();
@@ -789,6 +826,7 @@ namespace GGHub.Infrastructure.Services
                     ParentAuthorUsername = p.ParentPost == null || blockedIds.Contains(p.ParentPost.UserId)
                         ? null
                         : p.ParentPost.User?.Username,
+                    Video = BuildVideoDto(p.Video),
                     Images = p.Images
                         .OrderBy(i => i.Position)
                         .Select(i => new PostImageDto
@@ -805,6 +843,17 @@ namespace GGHub.Infrastructure.Services
                         : BuildPollDto(p.Poll, myPollVotes.TryGetValue(p.Poll.Id, out var opt) ? opt : null)
                 };
 
+                // Eski surumler ve paylasim gorseli icin kapak (bkz. PostDto.Images).
+                if (dto.Video?.PosterUrl != null && dto.Images.Count == 0)
+                {
+                    dto.Images.Add(new PostImageDto
+                    {
+                        Url = dto.Video.PosterUrl,
+                        Width = dto.Video.Width,
+                        Height = dto.Video.Height
+                    });
+                }
+
                 if (includeRepostSource && p.RepostOfPost != null)
                     dto.RepostOf = Build(p.RepostOfPost, includeRepostSource: false);
 
@@ -820,6 +869,18 @@ namespace GGHub.Infrastructure.Services
 
             return result;
         }
+
+        private PostVideoDto? BuildVideoDto(PostVideo? video) =>
+            video?.ObjectKey == null
+                ? null
+                : new PostVideoDto
+                {
+                    Url = _mediaStore.PublicUrl(video.ObjectKey),
+                    PosterUrl = video.PosterKey == null ? null : _mediaStore.PublicUrl(video.PosterKey),
+                    Width = video.Width,
+                    Height = video.Height,
+                    DurationMs = video.DurationMs
+                };
 
         private static List<PostMentionDto> BuildMentions(
             IReadOnlyList<MentionTokens.ParsedMention> parsed,

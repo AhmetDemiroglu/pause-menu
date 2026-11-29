@@ -78,6 +78,8 @@ namespace GGHub.Infrastructure.Persistence
         public DbSet<PostLike> PostLikes { get; set; }
         public DbSet<PostImage> PostImages { get; set; }
         public DbSet<PostPoll> PostPolls { get; set; }
+        public DbSet<PostVideo> PostVideos { get; set; }
+        public DbSet<MediaSettings> MediaSettings { get; set; }
         public DbSet<PostPollOption> PostPollOptions { get; set; }
         public DbSet<PostPollVote> PostPollVotes { get; set; }
         public DbSet<PostMention> PostMentions { get; set; }
@@ -760,6 +762,48 @@ namespace GGHub.Infrastructure.Persistence
                 entity.HasIndex(e => e.PostId)
                     .IsUnique()
                     .HasDatabaseName("IX_PostPolls_PostId");
+            });
+
+            modelBuilder.Entity<PostVideo>(entity =>
+            {
+                entity.Property(e => e.StagingKey).HasMaxLength(160).IsRequired();
+                entity.Property(e => e.ObjectKey).HasMaxLength(160);
+                entity.Property(e => e.PosterKey).HasMaxLength(160);
+
+                // Ayni video iki gonderiye baglanamaz, temizlik de baglanmakta olan videoyu silemez:
+                // durum degismisse ikinci yazim 0 satir gunceller.
+                entity.Property(e => e.Status).IsConcurrencyToken();
+
+                // SetNull: gonderi (ya da ust gonderi cascade'i) silininince satir kalir; dosyanin silinmesi
+                // ve gunluk kota bu satirdan yurur.
+                entity.HasOne(e => e.Post)
+                    .WithOne(p => p.Video)
+                    .HasForeignKey<PostVideo>(e => e.PostId)
+                    .IsRequired(false)
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasOne<User>()
+                    .WithMany()
+                    .HasForeignKey(e => e.UserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => e.PostId)
+                    .IsUnique()
+                    .HasDatabaseName("IX_PostVideos_PostId");
+
+                // Kullanici kotasi.
+                entity.HasIndex(e => new { e.UserId, e.CreatedAt })
+                    .HasDatabaseName("IX_PostVideos_UserId_CreatedAt");
+
+                // Temizlik ve toplam boyut.
+                entity.HasIndex(e => new { e.Status, e.CreatedAt })
+                    .HasDatabaseName("IX_PostVideos_Status_CreatedAt");
+            });
+
+            // MediaSettings: tek satir (Id = 1), gonderi videosu ayarlari ve depolama tavani.
+            modelBuilder.Entity<MediaSettings>(entity =>
+            {
+                entity.Property(s => s.Id).ValueGeneratedNever();
             });
 
             modelBuilder.Entity<PostPollOption>(entity =>

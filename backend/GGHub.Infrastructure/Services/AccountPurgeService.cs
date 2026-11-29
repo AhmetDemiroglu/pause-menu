@@ -2,6 +2,7 @@ using GGHub.Application.Dtos;
 using GGHub.Application.Interfaces;
 using GGHub.Core.Enums;
 using GGHub.Infrastructure.Persistence;
+using GGHub.Infrastructure.Services.Media;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -29,10 +30,12 @@ namespace GGHub.Infrastructure.Services
     {
         private readonly GGHubDbContext _context;
         private readonly IMemoryCache _cache;
+        private readonly PostMediaCleaner _mediaCleaner;
         private readonly ILogger<AccountPurgeService> _logger;
 
-        public AccountPurgeService(GGHubDbContext context, IMemoryCache cache, ILogger<AccountPurgeService> logger)
+        public AccountPurgeService(GGHubDbContext context, IMemoryCache cache, PostMediaCleaner mediaCleaner, ILogger<AccountPurgeService> logger)
         {
+            _mediaCleaner = mediaCleaner;
             _context = context;
             _cache = cache;
             _logger = logger;
@@ -40,6 +43,10 @@ namespace GGHub.Infrastructure.Services
 
         public async Task PurgeUserContentAsync(int userId, CancellationToken cancellationToken = default)
         {
+            // Gonderiler ve yanitlari cascade ile gider; R2'deki dosyalarin listesi once toplanir, transaction
+            // kesinlestikten sonra silinir (geri alinan islemde dosya kaybolmasin).
+            var media = await _mediaCleaner.CollectForUserAsync(userId, cancellationToken);
+
             var strategy = _context.Database.CreateExecutionStrategy();
             await strategy.ExecuteAsync(async ct =>
             {
@@ -47,6 +54,8 @@ namespace GGHub.Infrastructure.Services
                 await PurgeCoreAsync(userId, ct);
                 await transaction.CommitAsync(ct);
             }, cancellationToken);
+
+            await _mediaCleaner.DeleteAsync(media, cancellationToken);
 
             // Ana sayfa liderlik tablosu 15 dk onbellekte; silinen kullanici orada beklemesin.
             _cache.Remove("top-gamers");

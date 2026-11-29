@@ -59,5 +59,8 @@ namespace GGHub.Core.Entities
         public ICollection<PostImage> Images { get; set; } = new List<PostImage>();
         public ICollection<PostMention> Mentions { get; set; } = new List<PostMention>();
         public PostPoll? Poll { get; set; }
+
+        /// <summary>Gonderi basina en fazla bir video; gorsel ve anketle birlikte olmaz.</summary>
+        public PostVideo? Video { get; set; }
     }
 }

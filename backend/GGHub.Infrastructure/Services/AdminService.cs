@@ -15,8 +15,11 @@ namespace GGHub.Infrastructure.Services
         private readonly GGHubDbContext _context;
         private readonly IAuditService _auditService;
 
-        public AdminService(GGHubDbContext context, IAuditService auditService)
+        private readonly IMediaStore _mediaStore;
+
+        public AdminService(GGHubDbContext context, IAuditService auditService, IMediaStore mediaStore)
         {
+            _mediaStore = mediaStore;
             _context = context;
             _auditService = auditService;
         }
@@ -527,7 +530,9 @@ namespace GGHub.Infrastructure.Services
                     p.RepostCount,
                     p.ParentPostId,
                     p.RepostOfPostId,
-                    ImageCount = p.Images.Count,
+                    ImageUrls = p.Images.OrderBy(i => i.Position).Select(i => i.Url).ToList(),
+                    VideoKey = p.Video != null ? p.Video.ObjectKey : null,
+                    PosterKey = p.Video != null ? p.Video.PosterKey : null,
                     HasPoll = p.Poll != null
                 })
                 .ToListAsync();
@@ -552,7 +557,10 @@ namespace GGHub.Infrastructure.Services
                     LikeCount = p.LikeCount,
                     ReplyCount = p.ReplyCount,
                     RepostCount = p.RepostCount,
-                    ImageCount = p.ImageCount,
+                    ImageCount = p.ImageUrls.Count,
+                    ImageUrls = p.ImageUrls,
+                    VideoUrl = p.VideoKey == null ? null : _mediaStore.PublicUrl(p.VideoKey),
+                    VideoPosterUrl = p.PosterKey == null ? null : _mediaStore.PublicUrl(p.PosterKey),
                     HasPoll = p.HasPoll,
                     ParentPostId = p.ParentPostId,
                     RepostOfPostId = p.RepostOfPostId
@@ -665,7 +673,10 @@ namespace GGHub.Infrastructure.Services
 
                 case "Post":
                     var post = await _context.Posts
+                        .AsNoTracking()
                         .Include(p => p.User)
+                        .Include(p => p.Images)
+                        .Include(p => p.Video)
                         .FirstOrDefaultAsync(p => p.Id == report.EntityId);
                     if (post != null)
                     {
@@ -675,6 +686,9 @@ namespace GGHub.Infrastructure.Services
                         dto.ReportedEntityTitle = post.RepostOfPostId != null
                             ? "Yeniden Paylasim"
                             : (post.ParentPostId != null ? "Gonderi Yaniti" : "Gonderi");
+                        dto.ReportedImageUrls = post.Images.OrderBy(i => i.Position).Select(i => i.Url).ToList();
+                        dto.ReportedVideoUrl = post.Video?.ObjectKey == null ? null : _mediaStore.PublicUrl(post.Video.ObjectKey);
+                        dto.ReportedVideoPosterUrl = post.Video?.PosterKey == null ? null : _mediaStore.PublicUrl(post.Video.PosterKey);
                         dto.AccusedUserId = post.UserId;
                         dto.AccusedUsername = post.User.Username;
                         dto.AccusedProfileImage = post.User.ProfileImageUrl;

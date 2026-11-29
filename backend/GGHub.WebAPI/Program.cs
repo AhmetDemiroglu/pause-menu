@@ -4,6 +4,7 @@ using GGHub.Infrastructure.Logging;
 using GGHub.Infrastructure.Persistence;
 using GGHub.Infrastructure.Persistence.Seeders;
 using GGHub.Infrastructure.Services;
+using GGHub.Infrastructure.Services.Media;
 using GGHub.Infrastructure.Settings;
 using GGHub.WebAPI.Filters;
 using GGHub.WebAPI.Hubs;
@@ -120,6 +121,12 @@ builder.Services.AddSingleton<IAmazonS3>(sp =>
         s3Config
     );
 });
+
+// Gonderi videosu ve gonderi dosyalarinin silinmesi. Istemci dosyayi dogrudan R2'ye yazar.
+builder.Services.AddSingleton<IMediaStore>(sp =>
+    new R2MediaStore(sp.GetRequiredService<IAmazonS3>, sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddScoped<PostMediaCleaner>();
+builder.Services.AddScoped<IPostVideoService, PostVideoService>();
 
 builder.Services.AddOptions<ResendClientOptions>().Configure(options =>
 {
@@ -241,6 +248,13 @@ var localDbWrites = builder.Configuration.GetValue<bool>("LocalDb:AllowStartupWr
 if (builder.Environment.IsProduction() || localDbWrites)
 {
     builder.Services.AddHostedService<GamificationBackfillJob>();
+}
+
+// Altinci mesru istisna: R2'deki sahipsiz videolari siler ve bucket toplamini olcer. Dosya sildigi icin
+// yalniz Production'da (yereldeki backend canli veritabanina bagli).
+if (builder.Environment.IsProduction())
+{
+    builder.Services.AddHostedService<MediaCleanupJob>();
 }
 
 //if (builder.Environment.IsProduction())
@@ -421,6 +435,17 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = 20,
                 Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0
+            }));
+
+    // Video yukleme imzasi. Asil sinir gunluk kota (PostVideoService); bu, yukle-iptal dongusunun freni.
+    options.AddPolicy("VideoUploadPolicy", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "anonymous",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(10),
                 QueueLimit = 0
             }));
 

@@ -1148,6 +1148,43 @@ namespace GGHub.Infrastructure.Migrations
                     b.ToTable("Levels");
                 });
 
+            modelBuilder.Entity("GGHub.Core.Entities.MediaSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("BucketBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("BucketMeasuredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("StorageLimitBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("VideoDailyPerUser")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("VideoEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("VideoMaxBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("VideoMaxSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("VideoTotalBytesPerUser")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("MediaSettings");
+                });
+
             modelBuilder.Entity("GGHub.Core.Entities.Message", b =>
                 {
                     b.Property<int>("Id")
@@ -1729,6 +1766,76 @@ namespace GGHub.Infrastructure.Migrations
                     b.HasIndex("PollId");
 
                     b.ToTable("PostPollVotes");
+                });
+
+            modelBuilder.Entity("GGHub.Core.Entities.PostVideo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("AttachedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ObjectKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<int?>("PostId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PosterKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StagingKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<int>("Status")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PostId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PostVideos_PostId");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("IX_PostVideos_Status_CreatedAt");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("IX_PostVideos_UserId_CreatedAt");
+
+                    b.ToTable("PostVideos");
                 });
 
             modelBuilder.Entity("GGHub.Core.Entities.PushToken", b =>
@@ -2884,6 +2991,22 @@ namespace GGHub.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("GGHub.Core.Entities.PostVideo", b =>
+                {
+                    b.HasOne("GGHub.Core.Entities.Post", "Post")
+                        .WithOne("Video")
+                        .HasForeignKey("GGHub.Core.Entities.PostVideo", "PostId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("GGHub.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Post");
+                });
+
             modelBuilder.Entity("GGHub.Core.Entities.PushToken", b =>
                 {
                     b.HasOne("GGHub.Core.Entities.User", "User")
@@ -3201,6 +3324,8 @@ namespace GGHub.Infrastructure.Migrations
                     b.Navigation("Replies");
 
                     b.Navigation("Reposts");
+
+                    b.Navigation("Video");
                 });
 
             modelBuilder.Entity("GGHub.Core.Entities.PostPoll", b =>
