@@ -1662,7 +1662,7 @@ export const enUSMessages = {
             finishing: "Checking the video",
             ready: "Video is ready",
             trimTitle: "Trim the video",
-            trimHint: "You can share up to {seconds} seconds. Pick the part to publish.",
+            trimHint: "You can share up to {seconds} seconds. Slide the strip, shorten it from the edges.",
             trimStart: "Start of the clip",
             trimEnd: "End of the clip",
             trimApply: "Use this part",

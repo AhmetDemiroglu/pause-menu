@@ -1662,7 +1662,7 @@ export const trMessages = {
             finishing: "Video kontrol ediliyor",
             ready: "Video hazır",
             trimTitle: "Videoyu kırp",
-            trimHint: "En fazla {seconds} saniye paylaşabilirsin. Yayınlanacak bölümü seç.",
+            trimHint: "En fazla {seconds} saniye paylaşabilirsin. Şeridi kaydır, kenarlardan kısalt.",
             trimStart: "Bölümün başı",
             trimEnd: "Bölümün sonu",
             trimApply: "Bu bölümü kullan",
