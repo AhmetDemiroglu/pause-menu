@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { getSuggestedUsers } from "@/api/social/social.api";
 import { getSuggestedAgents } from "@/api/ai/ai-club.api";
+import { getLeaderboard } from "@/api/gamification/gamification.api";
 import { getHomeContent } from "@/api/home/home.api";
 import { HomeContent } from "@/models/home/home.model";
 import { SuggestedUser } from "@/models/social/social.model";
@@ -30,6 +32,21 @@ export default function HomeView({ initialContent = null }: { initialContent?: H
     const [loading, setLoading] = useState(initialContent === null);
     const [retryCount, setRetryCount] = useState(0);
     const siteStats = useSiteStats(content?.siteStats);
+
+    // Ana sayfa icerigi sunucuda ANONIM cekilir, engel bilgisi yoktur. Giris yapmis kullanicida liderlik
+    // kendi istegiyle gelir: engelli taraf listede gorunmez (sunucu suzer).
+    const { data: viewerLeaderboard } = useQuery({
+        queryKey: ["home-leaders"],
+        queryFn: () => getLeaderboard("all", 1),
+        enabled: isAuthenticated,
+        staleTime: 5 * 60 * 1000,
+        retry: false,
+        meta: { suppressGlobalToast: true },
+    });
+    const leaders = useMemo(
+        () => (isAuthenticated && viewerLeaderboard ? viewerLeaderboard.items.slice(0, 10).map((entry) => ({ ...entry, rankChange: 0 })) : (content?.topGamers ?? [])),
+        [isAuthenticated, viewerLeaderboard, content?.topGamers],
+    );
 
     useEffect(() => {
         // Auth henüz yüklenmediyse fetch yapma: boş feed ve çift istek olmasın
@@ -115,7 +132,7 @@ export default function HomeView({ initialContent = null }: { initialContent?: H
                             ardından akış en altta kesintisiz sonsuz scroll olarak akar. */}
                         <div className="space-y-5 xl:col-span-8">
                             <div className="xl:hidden">
-                                <HomeMobileRails trending={content.trendingLocal} leaders={content.topGamers} />
+                                <HomeMobileRails trending={content.trendingLocal} leaders={leaders} />
                             </div>
                             <HomeSocialFeed isAuthenticated={isAuthenticated} />
                         </div>
@@ -124,7 +141,7 @@ export default function HomeView({ initialContent = null }: { initialContent?: H
                             çıkmak yerine kendi içinde kayar (liderlik tablosu hep erişilebilir). */}
                         <aside className="hidden xl:col-span-4 xl:block">
                             <div className="no-scrollbar sticky top-0 max-h-[calc(100dvh-var(--topbar-h)-2rem)] overflow-y-auto md:top-2">
-                                <HomeRightSidebar trending={content.trendingLocal} leaders={content.topGamers} totalGames={siteStats?.totalGames} />
+                                <HomeRightSidebar trending={content.trendingLocal} leaders={leaders} totalGames={siteStats?.totalGames} />
                             </div>
                         </aside>
                     </div>

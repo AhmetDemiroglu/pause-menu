@@ -69,9 +69,10 @@ export function ListDetailView({ initialList = null }: ListDetailViewProps) {
 
     // Yetkili istek reddedildi (gizli liste, engel): anonim sunucu verisi ekranda KALMAZ.
     const accessDenied = isAccessDenied(listError);
-    // Giris yapmis kullanicida yorumlar, yetkili liste istegi sonuclanmadan istenmez: erisim yoksa
-    // yorum istegi de reddedilip ekrana gereksiz hata bildirimi dusuyordu.
-    const commentsReady = !authLoading && (!user || isFetchedAfterMount);
+    // Ekrandaki liste anonim sunucu kopyasiysa giris yapmis kullanicinin yorum ve puan istekleri yetkili
+    // liste istegini bekler: erisim yoksa onlar da reddedilip gereksiz hata bildirimi dusuruyordu. Sunucu
+    // kopyasi yoksa (kendi gizli listem) veri zaten yetkili istekten ya da onbellekten gelmistir, beklenmez.
+    const commentsReady = !authLoading && (!user || !initialList || isFetchedAfterMount);
 
     const { data: myRatingData } = useQuery({
         queryKey: ["my-list-rating", listId, user?.id],
