@@ -167,6 +167,9 @@ export const enUSMessages = {
         madeForPlayers: "Your gaming community · Made for players",
     },
     auth: {
+        aboutBefore: "What is",
+        aboutAfter: "?",
+        aboutLabel: "What is Pause Menu?",
         loginTitle: "Log in",
         loginEmailLabel: "Email or username",
         loginEmailPlaceholder: "example@pausemenu.app or username",

@@ -9,14 +9,17 @@ import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { AxiosError } from "axios";
-import { Mail, Lock } from "lucide-react";
+import { ArrowRight, Mail, Lock } from "lucide-react";
 import { login as loginApi } from "@/api/auth/auth.api";
 import { UserForLogin } from "@/models/auth/auth.model";
 import { useAuth } from "@core/hooks/use-auth";
 import { toast } from "sonner";
 import { buildLocalizedPathname } from "@/i18n/config";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
+import { brandFont } from "@/core/assets/fonts/brand-font";
+import { BrandScriptLogo } from "@core/components/base/brand-script-logo";
 import { Button } from "@/core/components/ui/button";
+import { cn } from "@/core/lib/utils";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/core/components/ui/form";
 import { Input } from "@/core/components/ui/input";
 import { PasswordInput } from "@/core/components/ui/password-input";
@@ -24,6 +27,27 @@ import { SiteStats } from "@/models/home/home.model";
 import { AuthCard, authInputClass, authLinkClass, authSubmitClass } from "./auth-card";
 import { AuthStats } from "./auth-stats";
 import { SocialAuthButtons } from "./social-auth-buttons";
+
+/** "Pause Menu nedir?": ad yerine capraz el yazili logo. Ustteki yatay logodan ayrissin diye kucuk ve altta. */
+function AboutLink() {
+    const t = useI18n();
+    const locale = useCurrentLocale();
+    const word = cn(brandFont.className, "text-[17px] leading-none tracking-[0.02em] text-[#FBF6EA]");
+    const before = t("auth.aboutBefore");
+
+    return (
+        <Link
+            href={buildLocalizedPathname("/about", locale)}
+            aria-label={t("auth.aboutLabel")}
+            className="group mx-auto mt-4 flex w-fit items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] py-1.5 pr-3.5 pl-4 transition-colors hover:border-[#FF2E88]/50 hover:bg-white/[0.08]"
+        >
+            {before ? <span className={word}>{before}</span> : null}
+            <BrandScriptLogo tone="dark" className="h-7" />
+            <span className={word}>{t("auth.aboutAfter")}</span>
+            <ArrowRight className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-[#FF2E88]" aria-hidden />
+        </Link>
+    );
+}
 
 function LoginPageContent({ stats }: { stats: SiteStats | null }) {
     const t = useI18n();
@@ -103,6 +127,7 @@ function LoginPageContent({ stats }: { stats: SiteStats | null }) {
                     <Link href={buildLocalizedPathname("/register", locale)} className={authLinkClass}>
                         {t("auth.createAccount")}
                     </Link>
+                    <AboutLink />
                 </>
             }
         >

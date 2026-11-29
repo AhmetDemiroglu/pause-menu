@@ -167,6 +167,9 @@ export const trMessages = {
         madeForPlayers: "Oyun topluluğunuz · Oyuncular için üretildi",
     },
     auth: {
+        aboutBefore: "",
+        aboutAfter: "nedir?",
+        aboutLabel: "Pause Menu nedir?",
         loginTitle: "Giriş yap",
         loginEmailLabel: "E-posta veya kullanıcı adı",
         loginEmailPlaceholder: "ornek@pausemenu.app veya kullanici_adi",
