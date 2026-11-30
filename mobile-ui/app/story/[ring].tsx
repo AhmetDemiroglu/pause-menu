@@ -27,7 +27,15 @@ import { useLocale } from '@/src/hooks/use-locale';
 import type { StoryItem, StoryRing } from '@/src/models/story';
 import { toMobileRoute } from '@/src/utils/route';
 import { storyOrderRings, storySanitizeRings, storyStartIndex } from '@/src/utils/story-logic';
-import { STORY_QUERY_KEY, getStoryOffsetMs, getStorySeen, markStorySeen, setStoryServerTime } from '@/src/utils/story-session';
+import {
+  STORY_QUERY_KEY,
+  commitStoryOrder,
+  getStoryOffsetMs,
+  getStoryOrderSeen,
+  getStorySeen,
+  markStorySeen,
+  setStoryServerTime,
+} from '@/src/utils/story-session';
 import { suspendPlayback } from '@/src/utils/video-playback';
 
 const BRAND_MARK = require('@/assets/images/brand/mark.png');
@@ -41,6 +49,9 @@ interface Turn {
   to: number;
   dir: 1 | -1;
 }
+
+/** Sahnedeki yuzun o anki gorevi. Donus yokken tek yuz vardir: current. */
+type FaceRole = 'current' | 'outgoing' | 'incoming';
 
 /**
  * Tam ekran hikaye izleyici.
@@ -80,7 +91,10 @@ export default function StoryViewerScreen() {
     if (session || !feed) return;
     const seen = new Set<number>(feed.seenIds ?? []);
     getStorySeen().forEach((id) => seen.add(id));
-    setSession({ rings: storyOrderRings(storySanitizeRings(feed.rings), seen), seen });
+    // Daire sirasi ana sayfadaki sirayla AYNI kaynaktan kurulur, yoksa komsu daireler farkli cikar.
+    const orderSeen = new Set<number>(feed.seenIds ?? []);
+    getStoryOrderSeen().forEach((id) => orderSeen.add(id));
+    setSession({ rings: storyOrderRings(storySanitizeRings(feed.rings), orderSeen), seen });
   }, [feed, session]);
 
   const rings = session?.rings ?? [];
@@ -98,9 +112,14 @@ export default function StoryViewerScreen() {
   const [loaded, setLoaded] = useState<Record<number, boolean>>({});
 
   const close = useCallback(() => {
+    // Sira ekran kapanmadan guncellenir: ana sayfa gorundugunde daireler yerine oturmus olur.
+    commitStoryOrder();
     if (router.canGoBack()) router.back();
     else router.replace('/' as never);
   }, [router]);
+
+  // Donanim geri tusu gibi close() disindaki cikislar icin.
+  useEffect(() => () => commitStoryOrder(), []);
 
   // Ilk daire: adresteki kimlik. Liste bossa ya da daire yoksa ekran kapanir.
   useEffect(() => {
@@ -162,15 +181,15 @@ export default function StoryViewerScreen() {
     [flush, rings.length, turnProgress],
   );
 
+  const turnRef = useRef<Turn | null>(null);
+  turnRef.current = turn;
   const finishTurn = useCallback(() => {
-    setTurn((current) => {
-      if (current) {
-        setRingIndex(current.to);
-        setItemIndex(startIndexOf(current.to));
-        setCycle((value) => value + 1);
-      }
-      return null;
-    });
+    const current = turnRef.current;
+    if (!current) return;
+    setRingIndex(current.to);
+    setItemIndex(startIndexOf(current.to));
+    setCycle((value) => value + 1);
+    setTurn(null);
   }, [startIndexOf]);
 
   useEffect(() => {
@@ -251,6 +270,7 @@ export default function StoryViewerScreen() {
         return;
       }
       flush();
+      commitStoryOrder();
       router.replace(toMobileRoute(link.url) as never);
     },
     [flush, router],
@@ -322,23 +342,9 @@ export default function StoryViewerScreen() {
     transform: [{ translateY: dragY.value }, { scale: interpolate(dragY.value, [0, 320], [1, 0.86], 'clamp') }],
   }));
 
-  // Kup donusu: giden yuz kendi kenari etrafinda doner, gelen yuz karsi kenardan acilir.
   const dir = turn?.dir ?? 1;
-  const outgoingStyle = useAnimatedStyle(() => {
-    if (!turn) return {};
-    const p = turnProgress.value;
-    return {
-      transformOrigin: dir === 1 ? 'right center' : 'left center',
-      transform: [{ perspective: 1200 }, { translateX: -dir * stageWidth * p }, { rotateY: `${-dir * 90 * p}deg` }],
-    };
-  }, [dir, stageWidth, turn]);
-  const incomingStyle = useAnimatedStyle(() => {
-    const p = turnProgress.value;
-    return {
-      transformOrigin: dir === 1 ? 'left center' : 'right center',
-      transform: [{ perspective: 1200 }, { translateX: dir * stageWidth * (1 - p) }, { rotateY: `${dir * 90 * (1 - p)}deg` }],
-    };
-  }, [dir, stageWidth]);
+  const incomingIndex = turn ? startIndexOf(turn.to) : 0;
+  const topInset = stageHeight >= screenHeight - 1 ? insets.top : 0;
 
   const fontFamily = fontsLoaded ? 'Anton' : undefined;
   const offsetMs = getStoryOffsetMs();
@@ -353,7 +359,9 @@ export default function StoryViewerScreen() {
         <GestureDetector gesture={gesture}>
           <Animated.View style={[styles.center, sheetStyle]}>
             <View style={{ width: stageWidth, height: stageHeight }}>
-              <Animated.View style={[StyleSheet.absoluteFill, outgoingStyle]}>
+              {/* Yuzler daire kimligiyle anahtarlanir: donus bitince gelen yuz AYNI gorunum olarak
+                  kalir, yalniz gorevi current olur. Icerik baska kutuya tasinmaz, gorsel yeniden yuklenmez. */}
+              <FaceSlot key={ring.id} role={turn ? 'outgoing' : 'current'} dir={dir} stageWidth={stageWidth} turnProgress={turnProgress}>
                 <StoryFace
                   ring={ring}
                   item={item}
@@ -363,7 +371,7 @@ export default function StoryViewerScreen() {
                   chromeHidden={holding}
                   stageWidth={stageWidth}
                   stageHeight={stageHeight}
-                  topInset={stageHeight >= screenHeight - 1 ? insets.top : 0}
+                  topInset={topInset}
                   offsetMs={offsetMs}
                   fontFamily={fontFamily}
                   labels={t}
@@ -371,19 +379,19 @@ export default function StoryViewerScreen() {
                   onClose={close}
                   onOpenLink={openLink}
                 />
-              </Animated.View>
+              </FaceSlot>
               {turn && incoming && incomingItem ? (
-                <Animated.View style={[StyleSheet.absoluteFill, incomingStyle]}>
+                <FaceSlot key={incoming.id} role="incoming" dir={dir} stageWidth={stageWidth} turnProgress={turnProgress}>
                   <StoryFace
                     ring={incoming}
                     item={incomingItem}
-                    itemIndex={startIndexOf(turn.to)}
+                    itemIndex={incomingIndex}
                     progress={progress}
                     showProgress={false}
                     chromeHidden={false}
                     stageWidth={stageWidth}
                     stageHeight={stageHeight}
-                    topInset={stageHeight >= screenHeight - 1 ? insets.top : 0}
+                    topInset={topInset}
                     offsetMs={offsetMs}
                     fontFamily={fontFamily}
                     labels={t}
@@ -391,7 +399,7 @@ export default function StoryViewerScreen() {
                     onClose={close}
                     onOpenLink={openLink}
                   />
-                </Animated.View>
+                </FaceSlot>
               ) : null}
             </View>
           </Animated.View>
@@ -399,6 +407,45 @@ export default function StoryViewerScreen() {
       ) : null}
     </View>
   );
+}
+
+interface FaceSlotProps {
+  role: FaceRole;
+  dir: 1 | -1;
+  stageWidth: number;
+  turnProgress: SharedValue<number>;
+  children: React.ReactNode;
+}
+
+/**
+ * Kup donusunun bir yuzu: giden yuz kendi kenari etrafinda doner, gelen yuz karsi kenardan acilir.
+ *
+ * Her gorev AYNI alanlari doner (transformOrigin + uc parcali transform). Reanimated, donen
+ * nesneden cikan alani sifirlamaz: bos nesne donunce son donus oldugu gibi kalir ve yuz ekranin
+ * kenarinda ters donmus halde takilir (ilk surumdeki hata).
+ */
+function FaceSlot({ role, dir, stageWidth, turnProgress, children }: FaceSlotProps) {
+  const style = useAnimatedStyle(() => {
+    if (role === 'current') {
+      return {
+        transformOrigin: 'center center',
+        transform: [{ perspective: 1200 }, { translateX: 0 }, { rotateY: '0deg' }],
+      };
+    }
+    const p = turnProgress.value;
+    if (role === 'outgoing') {
+      return {
+        transformOrigin: dir === 1 ? 'right center' : 'left center',
+        transform: [{ perspective: 1200 }, { translateX: -dir * stageWidth * p }, { rotateY: `${-dir * 90 * p}deg` }],
+      };
+    }
+    return {
+      transformOrigin: dir === 1 ? 'left center' : 'right center',
+      transform: [{ perspective: 1200 }, { translateX: dir * stageWidth * (1 - p) }, { rotateY: `${dir * 90 * (1 - p)}deg` }],
+    };
+  }, [dir, role, stageWidth]);
+
+  return <Animated.View style={[StyleSheet.absoluteFill, style]}>{children}</Animated.View>;
 }
 
 interface FaceProps {

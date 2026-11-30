@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useQuery } from '@tanstack/react-query';
@@ -12,7 +12,7 @@ import { useTheme } from '@/src/hooks/use-theme';
 import type { StoryRing } from '@/src/models/story';
 import { getResizedGameImageUrl } from '@/src/utils/image';
 import { storyBadge, storyOrderRings, storyRingSeen, storySanitizeRings } from '@/src/utils/story-logic';
-import { STORY_QUERY_KEY, setStoryServerTime, useStorySeen } from '@/src/utils/story-session';
+import { STORY_QUERY_KEY, setStoryServerTime, useStoryOrderSeen, useStorySeen } from '@/src/utils/story-session';
 
 const RING = 68;
 const BRAND_MARK = require('@/assets/images/brand/mark.png');
@@ -36,6 +36,8 @@ export function StoryRail() {
   const { messages } = useLocale();
   const t = messages.stories;
   const localSeen = useStorySeen();
+  const orderSeen = useStoryOrderSeen();
+  const scroller = useRef<ScrollView>(null);
 
   const { data: feed } = useQuery({
     queryKey: STORY_QUERY_KEY,
@@ -55,9 +57,18 @@ export function StoryRail() {
   }, [feed?.seenIds, localSeen]);
 
   const rings = useMemo(() => storySanitizeRings(feed?.rings as StoryRing[] | undefined), [feed?.rings]);
-  // Sira yalniz liste degisince yeniden kurulur: izleyiciden donunce daireler yer degistirmesin.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ordered = useMemo(() => storyOrderRings(rings, seen), [rings, feed?.seenIds]);
+  // Izlenmeyen daireler one gecer, ama izlerken DEGIL: sira, izleyici kapanirken alinan
+  // izlenenlerle kurulur (commitStoryOrder). Halka rengi ise aninda soner (seen).
+  const ordered = useMemo(() => {
+    const ids = new Set<number>(feed?.seenIds ?? []);
+    orderSeen.forEach((id) => ids.add(id));
+    return storyOrderRings(rings, ids);
+  }, [rings, feed?.seenIds, orderSeen]);
+
+  // Sira yeniden kurulunca liste basa doner: izlenmeyenler bastadir.
+  useEffect(() => {
+    scroller.current?.scrollTo({ x: 0, animated: false });
+  }, [orderSeen]);
 
   if (ordered.length === 0) return null;
 
@@ -65,7 +76,7 @@ export function StoryRail() {
 
   return (
     <HorizontalScrollGuard>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityLabel={t.railLabel}>
+      <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityLabel={t.railLabel}>
         {ordered.map((ring) => {
           const isSeen = storyRingSeen(ring, seen);
           const title = ring.title ?? 'Pause Menu';

@@ -5,6 +5,8 @@ import { useSyncExternalStore } from 'react';
  * ayri rotalar; ikisi bu kucuk depo uzerinden haberlesir (izlenen daire sirada hemen soner).
  */
 let seen: ReadonlySet<number> = new Set();
+/** Siralamada kullanilan izlenenler: yalniz izleyici kapaninca guncellenir (commitStoryOrder). */
+let orderSeen: ReadonlySet<number> = seen;
 let offsetMs = 0;
 const listeners = new Set<() => void>();
 
@@ -31,6 +33,24 @@ export function getStorySeen(): ReadonlySet<number> {
 
 export function useStorySeen(): ReadonlySet<number> {
   return useSyncExternalStore(subscribe, getStorySeen, getStorySeen);
+}
+
+/**
+ * Izleyici kapanirken cagrilir: izlenen daireler sirada arkaya gecer. Izlerken cagrilmaz,
+ * yoksa daireler kaydirma sirasinda yer degistirir.
+ */
+export function commitStoryOrder(): void {
+  if (orderSeen === seen) return;
+  orderSeen = seen;
+  emit();
+}
+
+export function getStoryOrderSeen(): ReadonlySet<number> {
+  return orderSeen;
+}
+
+export function useStoryOrderSeen(): ReadonlySet<number> {
+  return useSyncExternalStore(subscribe, getStoryOrderSeen, getStoryOrderSeen);
 }
 
 /** Cihaz saati kayiksa geri sayim da kayar; fark taze yanittaki sunucu saatinden olculur. */
