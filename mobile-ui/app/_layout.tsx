@@ -136,6 +136,12 @@ function RootLayoutNav() {
         <Stack.Screen name="posts/new" />
         <Stack.Screen name="posts/[postId]" />
         <Stack.Screen name="topics/[kind]/[key]" />
+        {/* Hikaye izleyici: yana kaydirma daire degistirir, asagi cekis kapatir. Yigindaki geri
+            jesti (ekranin her yerinden saga cekis) bunlarla cakisir, bu rotada kapali. */}
+        <Stack.Screen
+          name="story/[ring]"
+          options={{ animation: 'fade', gestureEnabled: false, fullScreenGestureEnabled: false }}
+        />
         <Stack.Screen name="notifications" />
         {/* Bildirim/push linki "/birthday" ile buraya coz: toMobileRoute onu
             oldugu gibi gecirir, web'de ayni yol locale onekiyle acilir. */}

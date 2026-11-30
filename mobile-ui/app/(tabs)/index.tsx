@@ -20,7 +20,8 @@ import { getSuggestedAgents } from '@/src/api/ai-club';
 import { getMyProfile } from '@/src/api/profile';
 import { displayName } from '@/src/utils/display-name';
 import { HeroSlider } from '@/src/components/home/HeroSlider';
-import { StatsBar } from '@/src/components/home/StatsBar';
+import { StoryRail } from '@/src/components/stories/StoryRail';
+import { STORY_QUERY_KEY } from '@/src/utils/story-session';
 import { BentoGrid } from '@/src/components/home/BentoGrid';
 import { PeopleYouMayKnow } from '@/src/components/home/PeopleYouMayKnow';
 import { TabbedActivityFeed } from '@/src/components/home/TabbedActivityFeed';
@@ -32,11 +33,6 @@ function HomeSkeleton() {
   return (
     <View style={styles.skeletonContainer}>
       <View style={[styles.skeletonHero, { backgroundColor: colors.skeleton }]} />
-      <View style={styles.skeletonStatsRow}>
-        {[1, 2, 3, 4].map((i) => (
-          <View key={i} style={[styles.skeletonStat, { backgroundColor: colors.skeleton }]} />
-        ))}
-      </View>
       <View style={[styles.skeletonSection, { backgroundColor: colors.skeleton }]} />
       <View style={styles.skeletonCardRow}>
         {[1, 2, 3].map((i) => (
@@ -92,6 +88,7 @@ export default function HomeScreen() {
     refetch();
     queryClient.invalidateQueries({ queryKey: ['suggestedUsers'] });
     queryClient.invalidateQueries({ queryKey: ['suggestedAgents'] });
+    queryClient.invalidateQueries({ queryKey: STORY_QUERY_KEY });
   }, [refetch, queryClient]);
 
   if (isLoading) {
@@ -131,6 +128,9 @@ export default function HomeScreen() {
 
   const topSections = (
     <>
+      {/* Hikaye sirasi en ustte, ust cubugun hemen altinda. Hikaye yoksa hic yer kaplamaz. */}
+      <StoryRail />
+
       {user ? (
         <View style={styles.header}>
           <Text style={[styles.greeting, { color: colors.textSecondary }]}>{t.welcome}</Text>
@@ -146,8 +146,6 @@ export default function HomeScreen() {
       ) : null}
 
       <HeroSlider games={homeContent.heroGames} />
-
-      <StatsBar stats={homeContent.siteStats} />
 
       <BentoGrid
         trendingGames={homeContent.trendingLocal}
@@ -240,15 +238,6 @@ const styles = StyleSheet.create({
   skeletonHero: {
     height: 200,
     borderRadius: BorderRadius.lg,
-  },
-  skeletonStatsRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  skeletonStat: {
-    flex: 1,
-    height: 70,
-    borderRadius: BorderRadius.md,
   },
   skeletonSection: {
     height: 24,
