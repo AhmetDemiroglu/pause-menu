@@ -1776,7 +1776,7 @@ export const trMessages = {
         },
         tabs: {
             game: "Oyun",
-            background: "Arka plan",
+            background: "Görsel",
             countdown: "Sayaç",
             text: "Yazı",
             logo: "Logo",

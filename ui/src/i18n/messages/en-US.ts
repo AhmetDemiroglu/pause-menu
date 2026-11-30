@@ -1775,7 +1775,7 @@ export const enUSMessages = {
         },
         tabs: {
             game: "Game",
-            background: "Background",
+            background: "Image",
             countdown: "Countdown",
             text: "Text",
             logo: "Logo",
