@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import HomeView from "@/core/components/other/home/home-view";
 import HomeStreamingFallback from "@/core/components/other/home/home-streaming-fallback";
+import StoryRail from "@/core/components/other/stories/story-rail";
+import { getStoryFeedServer } from "@/api/story/story.server";
 import { getHomeContentServer } from "@/api/home/home.server";
 import { resolveLocaleFromParams } from "@/i18n/server";
 import { AppLocale } from "@/i18n/config";
@@ -39,9 +41,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  */
 export default async function HomePage({ params }: Props) {
     const locale: AppLocale = await resolveLocaleFromParams(params);
+    // Hikaye sirasi hero'nun ustunde ve Suspense sinirinin DISINDA: ilk HTML'de gelir, icerik akinca
+    // yeniden kurulmaz, hero asagi kaymaz. Bekleme yalniz Data Cache bosken olur (gerekce story.server.ts).
+    const storyFeed = await getStoryFeedServer(locale);
 
     return (
         <div className="container mx-auto max-w-[1600px] p-4 md:p-6">
+            <StoryRail initialFeed={storyFeed} />
             <Suspense fallback={<HomeStreamingFallback />}>
                 <HomeContent locale={locale} />
             </Suspense>

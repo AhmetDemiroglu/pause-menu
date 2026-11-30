@@ -40,3 +40,14 @@ export const getImageUrl = (path: string | null | undefined): string | undefined
 
     return `${API_BASE}${path}`;
 };
+
+const IGDB_IMAGE = /^(https:\/\/images\.igdb\.com\/igdb\/image\/upload\/)t_[a-z0-9_]+\//;
+
+/**
+ * Kucuk daire gorseli (hikaye sirasi, izleyici basligi). Katalog adresi ORIJINAL boyuttur; 68 px'lik
+ * daire icin megabaytlik dosya inmesin diye RAWG ve IGDB'nin kendi kucultme yollari kullanilir.
+ */
+export const getRingImageUrl = (path: string | null | undefined): string | undefined => {
+    const url = getGameImageUrl(path, 200);
+    return url?.replace(IGDB_IMAGE, "$1t_cover_big/");
+};

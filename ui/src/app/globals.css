@@ -860,3 +860,134 @@ html[data-sidebar="open"] [data-collapsed="true"] {
         animation: none;
     }
 }
+
+/* ------------------------------------------------------------------------- */
+/* Hikayeler                                                                  */
+/*                                                                            */
+/* Sahne 9:16 ve 1080 birim genis kabul edilir. Sayac olculeri em ile yazilir, */
+/* .story-unit 1em'i 10 birime esitler: sahne kac piksel olursa olsun sayac    */
+/* ayni oranda kalir (mobilde ayni sayilar JS ile hesaplanir).                */
+/* ------------------------------------------------------------------------- */
+.story-stage {
+    container-type: inline-size;
+}
+
+.story-unit {
+    font-size: calc(100cqw / 108);
+}
+
+@keyframes story-progress {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+.story-progress-fill {
+    transform-origin: left center;
+    animation: story-progress linear forwards;
+    animation-duration: var(--story-duration, 20s);
+}
+
+.story-progress-fill[data-paused="true"] {
+    animation-play-state: paused;
+}
+
+@keyframes story-digit-in {
+    from {
+        transform: translateY(42%);
+        opacity: 0;
+    }
+    to {
+        transform: none;
+        opacity: 1;
+    }
+}
+
+.story-digit {
+    display: inline-block;
+    animation: story-digit-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes story-ring-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.story-ring-glow {
+    background: conic-gradient(from 0deg, #ff2e88, #ff8a1f, #ffd166, #7a1fd0, #ff2e88);
+    animation: story-ring-spin 8s linear infinite;
+}
+
+/* Daireler arasi kup donusu: iki yuz bir kupun komsu yuzleri gibi durur, kup doner. */
+.story-cube[data-turn] {
+    transform-style: preserve-3d;
+    animation-duration: 0.46s;
+    animation-timing-function: cubic-bezier(0.3, 0.1, 0.2, 1);
+    animation-fill-mode: forwards;
+}
+
+.story-cube[data-turn="next"] {
+    animation-name: story-cube-next;
+}
+
+.story-cube[data-turn="prev"] {
+    animation-name: story-cube-prev;
+}
+
+.story-cube[data-turn] > .story-face {
+    backface-visibility: hidden;
+    transform: translateZ(50cqw);
+}
+
+.story-cube[data-turn="next"] > .story-face[data-role="incoming"] {
+    transform: rotateY(90deg) translateZ(50cqw);
+}
+
+.story-cube[data-turn="prev"] > .story-face[data-role="incoming"] {
+    transform: rotateY(-90deg) translateZ(50cqw);
+}
+
+@keyframes story-cube-next {
+    from {
+        transform: translateZ(-50cqw) rotateY(0deg);
+    }
+    to {
+        transform: translateZ(-50cqw) rotateY(-90deg);
+    }
+}
+
+@keyframes story-cube-prev {
+    from {
+        transform: translateZ(-50cqw) rotateY(0deg);
+    }
+    to {
+        transform: translateZ(-50cqw) rotateY(90deg);
+    }
+}
+
+@keyframes story-viewer-in {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.story-viewer-in {
+    animation: story-viewer-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .story-ring-glow,
+    .story-digit,
+    .story-viewer-in {
+        animation: none;
+    }
+}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { getErrorSummary } from "@/api/admin/error-log.api";
-import { Activity, AlertCircle, ArrowLeftToLine, Bot, Bug, Clapperboard, LayoutDashboard, Map, Megaphone, Smartphone, Users } from "lucide-react";
+import { Activity, AlertCircle, ArrowLeftToLine, Bot, Bug, CircleDashed, Clapperboard, LayoutDashboard, Map, Megaphone, Smartphone, Users } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@core/components/ui/avatar";
 import { buttonVariants } from "@core/components/ui/button";
 import { cn } from "@core/lib/utils";
@@ -42,6 +42,7 @@ export const AdminSidebarNav = ({ user, onLinkClick }: AdminSidebarNavProps) => 
         { title: t("admin.aiAgents"), href: "/ai-agents", icon: Bot },
         { title: t("admin.appRelease"), href: "/app-release", icon: Smartphone },
         { title: t("admin.media"), href: "/media-settings", icon: Clapperboard },
+        { title: t("admin.stories"), href: "/story-admin", icon: CircleDashed },
     ];
 
     return (
@@ -68,7 +69,8 @@ export const AdminSidebarNav = ({ user, onLinkClick }: AdminSidebarNavProps) => 
             <nav className="flex flex-1 flex-col gap-2">
                 {navItems.map((item) => {
                     const href = buildLocalizedPathname(item.href, locale);
-                    const isActive = pathname === item.href;
+                    // Alt yollar da (hikaye duzenleyicisi) ayni menu satirini yakar.
+                    const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
 
                     return (
                         <Link key={item.href} href={href} className={cn(buttonVariants({ variant: isActive ? "secondary" : "ghost" }), "justify-start gap-2")} onClick={onLinkClick}>

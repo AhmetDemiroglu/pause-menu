@@ -60,7 +60,7 @@ const DYNAMIC_ROUTES: Array<[prefix: string, template: string]> = [
 ];
 
 /** Yonetim paneli olculmez: yoneticinin kendi gezintisi "kullanici davranisi" degildir. */
-export const UNTRACKED_PREFIXES = ["/dashboard", "/users", "/reports", "/download-analytics", "/traffic", "/behavior", "/ai-agents", "/app-release", "/media-settings", "/errors", "/api/"];
+export const UNTRACKED_PREFIXES = ["/dashboard", "/users", "/reports", "/download-analytics", "/traffic", "/behavior", "/ai-agents", "/app-release", "/media-settings", "/story-admin", "/errors", "/api/"];
 
 const LOCALE_PREFIX = /^\/(tr|en-US)(?=\/|$)/;
 

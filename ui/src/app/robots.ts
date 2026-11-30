@@ -17,6 +17,7 @@ const PRIVATE_PATHS = [
     "/ai-agents",
     "/app-release",
     "/media-settings",
+    "/story-admin",
     "/errors",
     "/download-analytics",
     "/messages",

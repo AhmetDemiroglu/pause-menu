@@ -19,7 +19,6 @@ import HomeMobileRails from "./home-mobile-rails";
 import HomePeopleSuggestions from "./home-people-suggestions";
 import HomeRightSidebar from "./home-right-sidebar";
 import HomeSocialFeed from "./home-social-feed";
-import HomeStatsBar from "./home-stats-bar";
 
 export default function HomeView({ initialContent = null }: { initialContent?: HomeContent | null }) {
     const locale = useCurrentLocale();
@@ -130,12 +129,6 @@ export default function HomeView({ initialContent = null }: { initialContent?: H
 
             {content ? (
                 <>
-                    {siteStats ? (
-                        <section>
-                            <HomeStatsBar stats={siteStats} />
-                        </section>
-                    ) : null}
-
                     {isAuthenticated && (suggestions.length > 0 || agentSuggestions.length > 0) ? (
                         <HomePeopleSuggestions suggestions={suggestions} agents={agentSuggestions} />
                     ) : null}
@@ -179,7 +172,6 @@ export default function HomeView({ initialContent = null }: { initialContent?: H
 function HomeSkeleton() {
     return (
         <div className="space-y-5">
-            <Skeleton className="h-12 w-full rounded-xl" />
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
                 <div className="space-y-3 xl:col-span-8">
                     {[1, 2, 3, 4, 5].map((item) => (

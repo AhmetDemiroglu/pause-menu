@@ -18,7 +18,6 @@ export default function HomeStreamingFallback() {
             <section>
                 <AiClubPromoSlide />
             </section>
-            <Skeleton className="h-12 w-full rounded-xl" />
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
                 <div className="space-y-3 xl:col-span-8">
                     {[1, 2, 3].map((item) => (
