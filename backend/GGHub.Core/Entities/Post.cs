@@ -58,6 +58,7 @@ namespace GGHub.Core.Entities
         public ICollection<PostLike> Likes { get; set; } = new List<PostLike>();
         public ICollection<PostImage> Images { get; set; } = new List<PostImage>();
         public ICollection<PostMention> Mentions { get; set; } = new List<PostMention>();
+        public ICollection<PostHashtag> Hashtags { get; set; } = new List<PostHashtag>();
         public PostPoll? Poll { get; set; }
 
         /// <summary>Gonderi basina en fazla bir video; gorsel ve anketle birlikte olmaz.</summary>

@@ -1128,6 +1128,36 @@ namespace GGHub.Infrastructure.Migrations
                     b.ToTable("GeminiUsages");
                 });
 
+            modelBuilder.Entity("GGHub.Core.Entities.Hashtag", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Display")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Hashtags_Key");
+
+                    b.ToTable("Hashtags");
+                });
+
             modelBuilder.Entity("GGHub.Core.Entities.Level", b =>
                 {
                     b.Property<int>("Id")
@@ -1591,6 +1621,22 @@ namespace GGHub.Infrastructure.Migrations
                         .HasDatabaseName("IX_Posts_UserId_CreatedAt");
 
                     b.ToTable("Posts");
+                });
+
+            modelBuilder.Entity("GGHub.Core.Entities.PostHashtag", b =>
+                {
+                    b.Property<int>("PostId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HashtagId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PostId", "HashtagId");
+
+                    b.HasIndex("HashtagId")
+                        .HasDatabaseName("IX_PostHashtags_HashtagId");
+
+                    b.ToTable("PostHashtags");
                 });
 
             modelBuilder.Entity("GGHub.Core.Entities.PostImage", b =>
@@ -2895,6 +2941,25 @@ namespace GGHub.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("GGHub.Core.Entities.PostHashtag", b =>
+                {
+                    b.HasOne("GGHub.Core.Entities.Hashtag", "Hashtag")
+                        .WithMany("Posts")
+                        .HasForeignKey("HashtagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GGHub.Core.Entities.Post", "Post")
+                        .WithMany("Hashtags")
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Hashtag");
+
+                    b.Navigation("Post");
+                });
+
             modelBuilder.Entity("GGHub.Core.Entities.PostImage", b =>
                 {
                     b.HasOne("GGHub.Core.Entities.Post", "Post")
@@ -3321,6 +3386,11 @@ namespace GGHub.Infrastructure.Migrations
                     b.Navigation("Tags");
                 });
 
+            modelBuilder.Entity("GGHub.Core.Entities.Hashtag", b =>
+                {
+                    b.Navigation("Posts");
+                });
+
             modelBuilder.Entity("GGHub.Core.Entities.NewsArticle", b =>
                 {
                     b.Navigation("Sources");
@@ -3328,6 +3398,8 @@ namespace GGHub.Infrastructure.Migrations
 
             modelBuilder.Entity("GGHub.Core.Entities.Post", b =>
                 {
+                    b.Navigation("Hashtags");
+
                     b.Navigation("Images");
 
                     b.Navigation("Likes");

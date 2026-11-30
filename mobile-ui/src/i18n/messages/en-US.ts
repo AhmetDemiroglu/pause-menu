@@ -1447,6 +1447,14 @@ export const enUSMessages = {
         title: "Reviews by {username}",
         loadError: "An error occurred while loading reviews.",
     },
+    topics: {
+        title: "Topic",
+        sidebarTitle: "What's being talked about?",
+        people: "{count} people",
+        pageSubtitle: "Posts on this topic",
+        empty: "No posts on this topic yet.",
+        suggestPosts: "{count} posts",
+    },
     posts: {
         placeholder: "What is happening?",
         newTitle: "New post",

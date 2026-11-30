@@ -226,6 +226,27 @@ namespace GGHub.Infrastructure.Services
                 post.Video = video;
             }
 
+            // "#konu" etiketleri. Etiket satiri cakismaya dayanikli acilir: iki kisi ayni yeni
+            // etiketi ayni anda yazarsa unique index gonderiyi dusurmez.
+            var hashtags = HashtagTokens.Parse(content);
+            if (hashtags.Count > 0)
+            {
+                var now = DateTime.UtcNow;
+                foreach (var tag in hashtags)
+                {
+                    await _context.Database.ExecuteSqlInterpolatedAsync(
+                        $"INSERT INTO \"Hashtags\" (\"Key\", \"Display\", \"CreatedAt\") VALUES ({tag.Key}, {tag.Display}, {now}) ON CONFLICT (\"Key\") DO NOTHING");
+                }
+
+                var keys = hashtags.Select(h => h.Key).ToList();
+                var ids = await _context.Hashtags
+                    .AsNoTracking()
+                    .Where(h => keys.Contains(h.Key))
+                    .Select(h => h.Id)
+                    .ToListAsync();
+                foreach (var id in ids) post.Hashtags.Add(new PostHashtag { HashtagId = id });
+            }
+
             _context.Posts.Add(post);
 
             // Yanit sayaci ana gonderiyle AYNI SaveChanges icinde artiyor;

@@ -64,6 +64,7 @@ public sealed class UserBlockTests(GamificationFixture fx) : IAsyncLifetime
         services.AddScoped<IUserListRatingService, UserListRatingService>();
         services.AddScoped<ISearchService, SearchService>();
         services.AddScoped<IActivityService, ActivityService>();
+        services.AddScoped<ITopicService, TopicService>();
         services.AddScoped<IHomeService, HomeService>();
         services.AddScoped<IStatsService, StatsService>();
         // Kulup yalniz okur; sahne yazari (LLM) bu testlerde hic cagrilmaz.

@@ -1,3 +1,4 @@
+import type { TrendingTopic } from "@/models/topic/topic.model";
 import { Platform } from "../gaming/game.model";
 
 export interface HomeGame {
@@ -44,5 +45,7 @@ export interface HomeContent {
     trendingLocal: HomeGame[];
     newReleases: HomeGame[];
     topGamers: LeaderboardUser[];
+    /** "Neler konusuluyor?": yeterli konu yoksa bos; kart o zaman hic cizilmez. Eski API yanitinda alan yok. */
+    trendingTopics?: TrendingTopic[];
     siteStats: SiteStats;
 }

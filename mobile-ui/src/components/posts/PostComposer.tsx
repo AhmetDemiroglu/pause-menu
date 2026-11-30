@@ -42,6 +42,8 @@ import {
   type MentionSuggestion,
   type Post,
 } from '@/src/models/post';
+import { suggestHashtags } from '@/src/api/topic';
+import { ACTIVE_HASHTAG_PATTERN_SOURCE, splitHashtags } from '@/src/utils/hashtags';
 
 /**
  * Caret'in solunda yazilmakta olan "@..." parcasi. Oyun ve liste adlari BOSLUK
@@ -52,6 +54,9 @@ import {
  * modul yuklenirken patlar (MentionText'teki ayni gerekce).
  */
 const ACTIVE_MENTION_PATTERN = /(^|[^\p{L}\p{N}_.])@([^\n@]{0,30})$/u;
+
+/** Caret'in solunda yazilmakta olan "#..." parcasi: hashtag onerisini acar. */
+const ACTIVE_HASHTAG_PATTERN = new RegExp(ACTIVE_HASHTAG_PATTERN_SOURCE, 'u');
 
 const POST_IMAGE_MAX_EDGE = 1280;
 
@@ -112,6 +117,24 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
   const video = useVideoAttachment();
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
 
+  // Hashtag onerisi: mention kutusuyla ayni capa (anchorRef); ikisi ayni anda acilmaz.
+  const [hashtagQuery, setHashtagQuery] = useState<string | null>(null);
+  const debouncedHashtagQuery = useDebounce(hashtagQuery, 250);
+  const { data: hashtagCandidates } = useQuery({
+    queryKey: ['hashtag-suggest', debouncedHashtagQuery],
+    queryFn: () => suggestHashtags(debouncedHashtagQuery as string),
+    enabled: debouncedHashtagQuery !== null,
+    staleTime: 30_000,
+  });
+  // Yazilanla birebir ayni tek oneri bilgi tasimaz; yeni etiket yazan kisinin onune kutu cikmasin.
+  const hashtagSuggestions =
+    hashtagQuery !== null && hashtagQuery === debouncedHashtagQuery
+      ? (hashtagCandidates ?? []).filter(
+          (tag, _, all) => !(all.length === 1 && tag.display.toLowerCase() === hashtagQuery.toLowerCase()),
+        )
+      : [];
+  const isHashtagOpen = hashtagSuggestions.length > 0;
+
   const debouncedQuery = useDebounce(mentionQuery, 250);
   const isQueryable = !!debouncedQuery && debouncedQuery.trim().length >= 1;
 
@@ -128,7 +151,7 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
   const isHinting = mentionQuery === '';
   // Gecikme suresince de acik kalir: ipucu ile ilk sonuc arasinda kutu kaybolup geri gelmesin.
   const isSearching = isFetching || (isOpen && mentionQuery !== debouncedQuery);
-  const isPopupOpen = isHinting || (isOpen && (isSearching || suggestions.length > 0));
+  const isPopupOpen = isHinting || (isOpen && (isSearching || suggestions.length > 0)) || isHashtagOpen;
 
   const length = value.length;
   const isOverLimit = length > POST_MAX_LENGTH;
@@ -154,15 +177,27 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
   const closeSuggestions = useCallback(() => {
     anchorRef.current = null;
     setMentionQuery(null);
+    setHashtagQuery(null);
   }, []);
 
   const syncMentionState = useCallback(
     (text: string, caret: number) => {
+      // Once etiket: mention deseni bosluga izin verdigi icin "@ahmet bak #so" yazarken metnin
+      // tamamini mention sorgusu sayardi ve etiket onerisi hic acilmazdi.
+      const tagMatch = ACTIVE_HASHTAG_PATTERN.exec(text.slice(0, caret));
+      if (tagMatch) {
+        anchorRef.current = { start: tagMatch.index + tagMatch[1].length, end: caret };
+        setMentionQuery(null);
+        setHashtagQuery(tagMatch[2]);
+        return;
+      }
+
       const match = ACTIVE_MENTION_PATTERN.exec(text.slice(0, caret));
       if (!match) {
         closeSuggestions();
         return;
       }
+      setHashtagQuery(null);
       const start = match.index + match[1].length;
       // Secilmis etiketin arkasi arama degildir: desen bosluga izin verdigi icin "@Elden Ring " yeniden
       // sorgu sayiliyor ve kutu secimden hemen sonra tekrar aciliyordu.
@@ -187,6 +222,17 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
 
     haptics.selection();
     setPicked((prev) => [...prev, { text: insertion, type: suggestion.type, id: suggestion.id }]);
+    textRef.current = next;
+    setValue(next);
+    closeSuggestions();
+  };
+
+  const insertHashtag = (display: string) => {
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+
+    const next = `${value.slice(0, anchor.start)}#${display} ${value.slice(anchor.end)}`;
+    haptics.selection();
     textRef.current = next;
     setValue(next);
     closeSuggestions();
@@ -273,6 +319,9 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
     }
   };
 
+  // Her cizimde sifirdan: sunucunun saklayacagi ilk bes farkli etiket boyanir.
+  const composerHashtags = new Set<string>();
+
   // Renkli parcalar: secilmis etiketler tipine gore boyanir, gerisi duz metin.
   const children = segmentComposerText(value, picked).map((segment, i) =>
     segment.kind === 'mention' ? (
@@ -280,7 +329,15 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
         {segment.value}
       </Text>
     ) : (
-      <Text key={i}>{segment.value}</Text>
+      // Duz parcada "#konu" da boyanir: gonderilince baglanti olacagi yazarken gorunsun.
+      splitHashtags(segment.value, composerHashtags).map((part, j) => (
+        <Text
+          key={`${i}-${j}`}
+          style={part.kind === 'hashtag' ? { color: colors.primary, fontWeight: '600' } : undefined}
+        >
+          {part.value}
+        </Text>
+      ))
     ),
   );
 
@@ -329,7 +386,25 @@ export function PostComposer({ parentPostId, placeholder, autoFocus, onCreated }
 
           {isPopupOpen ? (
             <View style={[styles.suggestions, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              {isHinting ? (
+              {isHashtagOpen ? (
+                <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.suggestionScroll}>
+                  {hashtagSuggestions.map((tag) => (
+                    <Pressable key={tag.key} onPress={() => insertHashtag(tag.display)} style={styles.suggestionRow}>
+                      <View style={[styles.suggestionImage, styles.suggestionIcon, { backgroundColor: colors.surfaceHighlight }]}>
+                        <Ionicons name="pricetag-outline" size={16} color={colors.textSecondary} />
+                      </View>
+                      <View style={styles.suggestionText}>
+                        <Text style={[styles.suggestionTitle, { color: colors.primary }]} numberOfLines={1}>
+                          #{tag.display}
+                        </Text>
+                        <Text style={[styles.suggestionSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                          {messages.topics.suggestPosts.replace('{count}', String(tag.postCount))}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : isHinting ? (
                 <View style={styles.suggestionHint}>
                   <Ionicons name="search" size={16} color={colors.textSecondary} />
                   <Text style={[styles.suggestionHintText, { color: colors.textSecondary }]}>
@@ -526,6 +601,10 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: BorderRadius.sm,
+  },
+  suggestionIcon: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   suggestionText: {
     flex: 1,

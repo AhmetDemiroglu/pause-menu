@@ -4,9 +4,10 @@ import * as React from "react";
 import { trackAction } from "@/core/lib/site-analytics";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BarChart3, Clapperboard, Image as ImageIcon, Loader2, Search, X } from "lucide-react";
+import { BarChart3, Clapperboard, Hash, Image as ImageIcon, Loader2, Search, X } from "lucide-react";
 
 import { createPost, searchMentionTargets, uploadPostImage } from "@/api/post/post.api";
+import { suggestHashtags } from "@/api/topic/topic.api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar";
 import { Button } from "@/core/components/ui/button";
 import { Textarea } from "@/core/components/ui/textarea";
@@ -22,6 +23,7 @@ import {
     toTokenizedContent,
     type PickedMention,
 } from "@/core/lib/composer-mentions";
+import { ACTIVE_HASHTAG_PATTERN_SOURCE, splitHashtags } from "@/core/lib/hashtags";
 import { cn } from "@/core/lib/utils";
 import {
     MentionTargetType,
@@ -41,6 +43,9 @@ import { emitPostCreated } from "@/core/lib/post-created-bus";
  * sorgu haline gelirdi.
  */
 const ACTIVE_MENTION_PATTERN = /(^|[^\p{L}\p{N}_.])@([^\n@]{0,30})$/u;
+
+/** Caret'in solunda yazilmakta olan "#..." parcasi: hashtag onerisini acar. */
+const ACTIVE_HASHTAG_PATTERN = new RegExp(ACTIVE_HASHTAG_PATTERN_SOURCE, "u");
 
 const TYPE_CLASS: Record<MentionTargetType, string> = {
     [MentionTargetType.User]: "text-mention",
@@ -109,6 +114,24 @@ export function PostComposer({
     const [mentionQuery, setMentionQuery] = React.useState<string | null>(null);
     const [highlightedIndex, setHighlightedIndex] = React.useState(0);
 
+    // Hashtag onerisi: mention kutusuyla ayni capa (anchorRef) ve ayni klavye akisi; ikisi ayni anda acilmaz.
+    const [hashtagQuery, setHashtagQuery] = React.useState<string | null>(null);
+    const debouncedHashtagQuery = useDebounce(hashtagQuery, 250);
+    const { data: hashtagCandidates } = useQuery({
+        queryKey: ["hashtag-suggest", debouncedHashtagQuery],
+        queryFn: () => suggestHashtags(debouncedHashtagQuery as string),
+        enabled: debouncedHashtagQuery !== null,
+        staleTime: 30_000,
+    });
+    // Yazilanla birebir ayni tek oneri bilgi tasimaz; yeni etiket yazan kisinin onune kutu cikmasin.
+    const hashtagSuggestions =
+        hashtagQuery !== null && hashtagQuery === debouncedHashtagQuery
+            ? (hashtagCandidates ?? []).filter(
+                  (tag, _, all) => !(all.length === 1 && tag.display.toLowerCase() === hashtagQuery.toLowerCase()),
+              )
+            : [];
+    const isHashtagOpen = hashtagSuggestions.length > 0;
+
     const debouncedQuery = useDebounce(mentionQuery, 250);
     const isQueryable = !!debouncedQuery && debouncedQuery.trim().length >= 1;
 
@@ -125,7 +148,7 @@ export function PostComposer({
     const isHinting = mentionQuery === "";
     // Gecikme suresince de acik kalir: ipucu ile ilk sonuc arasinda kutu kaybolup geri gelmesin.
     const isSearching = isFetching || (isOpen && mentionQuery !== debouncedQuery);
-    const isPopupOpen = isHinting || (isOpen && (isSearching || suggestions.length > 0));
+    const isPopupOpen = isHinting || (isOpen && (isSearching || suggestions.length > 0)) || isHashtagOpen;
 
     /**
      * Gorunen uzunluk. Token'lar henuz metinde olmadigi icin bu dogrudan
@@ -149,12 +172,24 @@ export function PostComposer({
     const closeSuggestions = React.useCallback(() => {
         anchorRef.current = null;
         setMentionQuery(null);
+        setHashtagQuery(null);
         setHighlightedIndex(0);
     }, []);
 
     const syncMentionState = React.useCallback(
         (element: HTMLTextAreaElement) => {
             const caret = element.selectionStart ?? element.value.length;
+            // Once etiket: mention deseni bosluga izin verdigi icin "@ahmet bak #so" yazarken
+            // metnin tamamini mention sorgusu sayardi ve etiket onerisi hic acilmazdi.
+            const tagMatch = ACTIVE_HASHTAG_PATTERN.exec(element.value.slice(0, caret));
+            if (tagMatch) {
+                anchorRef.current = { start: tagMatch.index + tagMatch[1].length, end: caret };
+                setMentionQuery(null);
+                setHashtagQuery(tagMatch[2]);
+                setHighlightedIndex(0);
+                return;
+            }
+
             const match = ACTIVE_MENTION_PATTERN.exec(element.value.slice(0, caret));
 
             if (!match) {
@@ -162,6 +197,7 @@ export function PostComposer({
                 return;
             }
 
+            setHashtagQuery(null);
             const start = match.index + match[1].length;
             // Secilmis etiketin arkasi arama degildir: desen bosluga izin verdigi icin "@Elden Ring " yeniden
             // sorgu sayiliyor ve kutu secimden hemen sonra tekrar aciliyordu.
@@ -189,6 +225,19 @@ export function PostComposer({
             pendingCaretRef.current = anchor.start + insertion.length + 1;
             setPicked((prev) => [...prev, { text: insertion, type: suggestion.type, id: suggestion.id }]);
             setValue(next);
+            closeSuggestions();
+        },
+        [closeSuggestions, value],
+    );
+
+    const insertHashtag = React.useCallback(
+        (display: string) => {
+            const anchor = anchorRef.current;
+            if (!anchor) return;
+
+            const insertion = `#${display}`;
+            pendingCaretRef.current = anchor.start + insertion.length + 1;
+            setValue(`${value.slice(0, anchor.start)}${insertion} ${value.slice(anchor.end)}`);
             closeSuggestions();
         },
         [closeSuggestions, value],
@@ -270,6 +319,9 @@ export function PostComposer({
 
     if (!isAuthenticated) return null;
 
+    // Her cizimde sifirdan: sunucunun saklayacagi ilk bes farkli etiket boyanir.
+    const composerHashtags = new Set<string>();
+
     return (
         <div
             data-composer-mention-open={isPopupOpen}
@@ -306,7 +358,12 @@ export function PostComposer({
                                         {segment.value}
                                     </span>
                                 ) : (
-                                    <span key={i}>{segment.value}</span>
+                                    // Duz parcada "#konu" da boyanir: gonderilince baglanti olacagi yazarken gorunsun.
+                                    splitHashtags(segment.value, composerHashtags).map((part, j) => (
+                                        <span key={`${i}-${j}`} className={part.kind === "hashtag" ? "font-medium text-mention" : undefined}>
+                                            {part.value}
+                                        </span>
+                                    ))
                                 ),
                             )}
                             {/* Metin yeni satirla bitiyorsa son satir olcuye girmez;
@@ -339,6 +396,19 @@ export function PostComposer({
                                     closeSuggestions();
                                     return;
                                 }
+                                if (isHashtagOpen) {
+                                    if (event.key === "ArrowDown") {
+                                        event.preventDefault();
+                                        setHighlightedIndex((i) => (i + 1) % hashtagSuggestions.length);
+                                    } else if (event.key === "ArrowUp") {
+                                        event.preventDefault();
+                                        setHighlightedIndex((i) => (i - 1 + hashtagSuggestions.length) % hashtagSuggestions.length);
+                                    } else if (event.key === "Enter" || event.key === "Tab") {
+                                        event.preventDefault();
+                                        insertHashtag((hashtagSuggestions[highlightedIndex] ?? hashtagSuggestions[0]).display);
+                                    }
+                                    return;
+                                }
                                 if (!isOpen || suggestions.length === 0) return;
 
                                 if (event.key === "ArrowDown") {
@@ -356,7 +426,31 @@ export function PostComposer({
 
                         {isPopupOpen ? (
                             <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-56 overflow-y-auto rounded-md border bg-popover shadow-lg">
-                                {isHinting ? (
+                                {isHashtagOpen ? (
+                                    hashtagSuggestions.map((tag, index) => (
+                                        <button
+                                            key={tag.key}
+                                            type="button"
+                                            onMouseDown={(event) => event.preventDefault()}
+                                            onClick={() => insertHashtag(tag.display)}
+                                            onMouseEnter={() => setHighlightedIndex(index)}
+                                            className={cn(
+                                                "flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors",
+                                                index === highlightedIndex ? "bg-accent" : "hover:bg-accent/50",
+                                            )}
+                                        >
+                                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted">
+                                                <Hash className="h-3.5 w-3.5 text-muted-foreground" />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-sm font-medium text-mention">#{tag.display}</p>
+                                                <p className="truncate text-xs text-muted-foreground">
+                                                    {t("topics.suggestPosts", { count: tag.postCount })}
+                                                </p>
+                                            </div>
+                                        </button>
+                                    ))
+                                ) : isHinting ? (
                                     <p className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
                                         <Search className="h-4 w-4 shrink-0" />
                                         {t("posts.mention.hint")}

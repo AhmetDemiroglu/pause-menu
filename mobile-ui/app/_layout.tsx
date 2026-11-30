@@ -135,6 +135,7 @@ function RootLayoutNav() {
             "/posts/123" ikinciye cozulur (reviews'taki ayni desen). */}
         <Stack.Screen name="posts/new" />
         <Stack.Screen name="posts/[postId]" />
+        <Stack.Screen name="topics/[kind]/[key]" />
         <Stack.Screen name="notifications" />
         {/* Bildirim/push linki "/birthday" ile buraya coz: toMobileRoute onu
             oldugu gibi gecirir, web'de ayni yol locale onekiyle acilir. */}

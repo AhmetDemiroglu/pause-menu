@@ -42,6 +42,8 @@ const QUERY_VARIANT_PATHS = ["/discover", "/login", "/register"];
 const disallow = [
     ...PREFIXES.flatMap((prefix) => PRIVATE_PATHS.flatMap((path) => [`${prefix}${path}$`, `${prefix}${path}/`])),
     ...PREFIXES.flatMap((prefix) => QUERY_VARIANT_PATHS.map((path) => `${prefix}${path}?`)),
+    // Konu sayfalari (hashtag, etiketlenen oyun): adres sayisi sinirsiz, her biri API'de ayri sorgu.
+    ...PREFIXES.map((prefix) => `${prefix}/topics/`),
     "/api/",
     "/download-app/og",
 ];

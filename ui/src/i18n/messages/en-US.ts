@@ -399,6 +399,8 @@ export const enUSMessages = {
         trendingTitle: "Trending Games",
         goToSlide: "Go to slide {index}",
         trendingEmpty: "No trending games yet.",
+        topicsTitle: "What's being talked about?",
+        topicsPeople: "{count} people talking",
         leaderboardTitle: "Leaderboard",
         leaderboardEmpty: "No leaders yet.",
         levelShort: "Lvl",
@@ -1639,6 +1641,12 @@ export const enUSMessages = {
         notFoundDescription: "This review may have been deleted or may never have existed.",
         backHome: "Back to home",
         reviewOf: "Review of {game}",
+    },
+    topics: {
+        title: "Topic",
+        pageSubtitle: "Posts on this topic",
+        empty: "No posts on this topic yet.",
+        suggestPosts: "{count} posts",
     },
     posts: {
         newTitle: "New post",

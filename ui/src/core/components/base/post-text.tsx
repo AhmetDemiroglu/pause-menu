@@ -63,6 +63,8 @@ export function PostText({ text, mentions, className, linkify = true, onNavigate
     let key = 0;
     let tokenIndex = 0;
     let match: RegExpExecArray | null;
+    // Gonderi genelinde tek kume: sunucunun sakladigi ilk bes farkli etiket boyanir.
+    const hashtags = new Set<string>();
 
     const pushPlain = (chunk: string) => {
         if (!chunk) return;
@@ -72,6 +74,7 @@ export function PostText({ text, mentions, className, linkify = true, onNavigate
                 text={chunk}
                 linkify={linkify}
                 onNavigate={onNavigate}
+                hashtags={hashtags}
             />,
         );
     };

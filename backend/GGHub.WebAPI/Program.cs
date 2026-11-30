@@ -171,6 +171,8 @@ builder.Services.AddScoped<IReviewCommentService, ReviewCommentService>();
 builder.Services.AddScoped<DemoContentSeeder>();
 builder.Services.AddScoped<PostService>();
 builder.Services.AddScoped<IPostService>(sp => sp.GetRequiredService<PostService>());
+builder.Services.Configure<GGHub.Application.Dtos.TrendOptions>(builder.Configuration.GetSection("Trends"));
+builder.Services.AddScoped<ITopicService, TopicService>();
 builder.Services.AddSingleton<IEmailQueue, EmailQueue>();
 builder.Services.AddHostedService<BackgroundEmailService>();
 // Ikinci mesru istisna (bkz. asagidaki katalog job'lari notu): DownloadPageEvents
@@ -435,6 +437,17 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = 20,
                 Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0
+            }));
+
+    // Hashtag onerisi her tus vurusunda (250 ms gecikmeli) cagrilir: yazma hizinin ustunde, taramanin altinda.
+    options.AddPolicy("TopicSuggestPolicy", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "anonymous",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
 

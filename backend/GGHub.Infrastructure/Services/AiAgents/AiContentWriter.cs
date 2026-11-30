@@ -41,10 +41,31 @@ namespace GGHub.Infrastructure.Services
         public const string GamePlaceholder = "{OYUN}";
 
         private readonly AiLlmGateway _llm;
+        private readonly int _hashtagSharePercent;
 
-        public AiContentWriter(AiLlmGateway llm)
+        public AiContentWriter(AiLlmGateway llm, Microsoft.Extensions.Options.IOptions<GGHub.Infrastructure.Settings.AiAgentHostSettings> host)
         {
             _llm = llm;
+            _hashtagSharePercent = Math.Clamp(host.Value.HashtagSharePercent, 0, 100);
+        }
+
+        /// <summary>
+        /// Hashtag yalniz GONDERILERDE serbest (BaseRules'taki yasak yorum, inceleme ve DM icin surer:
+        /// oralarda etiket saklanmaz). Botlar ozellik gorunsun diye kullanir; trend sayimina girmezler.
+        /// Oran modele birakilmaz, zar burada atilir.
+        /// </summary>
+        private const string HashtagAsk =
+            "Bu gönderide konuya uyan TEK bir hashtag kullan (örnek biçim: #soulslike). Tek kelime, boşluksuz, oyunun adı olmasın. Genel kurallardaki hashtag yasağı yalnız bu gönderi için geçerli değil.";
+
+        private bool RollHashtag() => _hashtagSharePercent > 0 && Random.Shared.Next(100) < _hashtagSharePercent;
+
+        /// <summary>Kok gonderide hashtag varsa sohbet onu konu etiketi olarak koruyabilir.</summary>
+        private static string? ThreadHashtagNote(string? rootText)
+        {
+            var tags = GGHub.Core.Specifications.HashtagTokens.Parse(rootText);
+            return tags.Count == 0
+                ? null
+                : $"Açılıştaki #{tags[0].Display} etiketi bu sohbetin konusu. Konuyu korumak için istersen aynı etiketi bir kez kullanabilirsin; başka hashtag ekleme.";
         }
 
         /// <summary>
@@ -238,8 +259,11 @@ namespace GGHub.Infrastructure.Services
                 ? "Tek bir yanıt yaz, konuya bir şey kat. Kendine cevap verme. En fazla 160 karakter."
                 : $"Tek bir yanıt yaz: @{target} adlı kişiye hitap et, konuya bir şey kat. Kendine cevap verme. En fazla 160 karakter.");
             if (addresseeIsHuman) sb.AppendLine(HumanAddressee);
+            var replyTagNote = ThreadHashtagNote(root.Text);
+            if (replyTagNote is not null) sb.AppendLine(replyTagNote);
 
-            return RunAsync(BaseRules(agent, lang), new[] { new GeminiTurn("user", sb.ToString()) }, lang, 200, 180, 0.9, ct);
+            return RunAsync(BaseRules(agent, lang), new[] { new GeminiTurn("user", sb.ToString()) }, lang, 200, 180, 0.9, ct,
+                allowHashtags: replyTagNote is not null);
         }
 
         public Task<AiText?> WriteGamePostAsync(
@@ -257,7 +281,10 @@ namespace GGHub.Infrastructure.Services
                 Oyunun adını yazma; adının geçeceği yere tam olarak {GamePlaceholder} yaz (bir kez).
                 {ending} En fazla 150 karakter.
                 """;
-            return RunAsync(BaseRules(agent, agent.Language), new[] { new GeminiTurn("user", prompt) }, agent.Language, 200, 170, 1.0, ct, requirePlaceholder: true);
+            var withHashtag = RollHashtag();
+            if (withHashtag) prompt += "\n" + HashtagAsk;
+            return RunAsync(BaseRules(agent, agent.Language), new[] { new GeminiTurn("user", prompt) }, agent.Language, 200, 170, 1.0, ct,
+                requirePlaceholder: true, allowHashtags: withHashtag);
         }
 
         /// <summary>
@@ -287,9 +314,11 @@ namespace GGHub.Infrastructure.Services
                 ? "Bu bir anket gönderisi: seçenekler ayrıca eklenecek, onları yazma. Kısa ve eğlenceli bir anket sorusu yaz, seslendiğin karakterleri @ ile an."
                 : "Seslendiğin karakterleri @ ile anarak sohbeti başlat. İddialı ve kışkırtıcı bir açılış yap: karşı tarafı cevap vermeye mecbur bırak.");
             sb.AppendLine("En fazla 140 karakter.");
+            var withHashtag = RollHashtag();
+            if (withHashtag) sb.AppendLine(HashtagAsk);
 
             return RunAsync(BaseRules(agent, agent.Language), new[] { new GeminiTurn("user", sb.ToString()) }, agent.Language, 220, 150, 1.0, ct,
-                requirePlaceholder: game is not null && !isPoll);
+                requirePlaceholder: game is not null && !isPoll, allowHashtags: withHashtag);
         }
 
         /// <summary>
@@ -328,9 +357,12 @@ namespace GGHub.Infrastructure.Services
                 ? $"Bu sohbetteki son mesajın. {direction.Ending}"
                 : $"Hamlen: {direction.Move} Kendini ve önceki mesajları tekrar etme.");
             if (addresseeIsHuman) sb.AppendLine(HumanAddressee);
+            var turnTagNote = ThreadHashtagNote(root.Text);
+            if (turnTagNote is not null) sb.AppendLine(turnTagNote);
             sb.AppendLine("En fazla 170 karakter.");
 
-            return RunAsync(BaseRules(agent, lang), new[] { new GeminiTurn("user", sb.ToString()) }, lang, 220, 175, 1.0, ct);
+            return RunAsync(BaseRules(agent, lang), new[] { new GeminiTurn("user", sb.ToString()) }, lang, 220, 175, 1.0, ct,
+                allowHashtags: turnTagNote is not null);
         }
 
         public Task<AiText?> WriteReviewAsync(AiAgentIdentity agent, AiGameFacts game, int rating, CancellationToken ct)
@@ -391,16 +423,16 @@ namespace GGHub.Infrastructure.Services
 
         private async Task<AiText?> RunAsync(
             string system, IReadOnlyList<GeminiTurn> turns, string lang, int maxTokens, int maxChars, double temperature,
-            CancellationToken ct, bool requirePlaceholder = false)
+            CancellationToken ct, bool requirePlaceholder = false, bool allowHashtags = false)
         {
             var first = await _llm.GenerateAsync(system, turns, maxTokens, temperature, ct);
-            var text = Clean(first, lang, maxChars, requirePlaceholder, out var wrongLanguage);
+            var text = Clean(first, lang, maxChars, requirePlaceholder, allowHashtags, out var wrongLanguage);
             if (text is not null || !wrongLanguage) return text;
 
             // Yanlis dil: dili sertce hatirlatip bir kez daha. Yine tutmazsa null (gorev atlanir).
             var reminder = $"\n\nIMPORTANT: your previous answer was in the wrong language. Write ONLY in {AiLanguage.ModelName(lang)}.";
             var second = await _llm.GenerateAsync(system + reminder, turns, maxTokens, temperature, ct);
-            text = Clean(second, lang, maxChars, requirePlaceholder, out _);
+            text = Clean(second, lang, maxChars, requirePlaceholder, allowHashtags, out _);
             return text is null ? null : text with
             {
                 InputTokens = text.InputTokens + first.InputTokens,
@@ -409,12 +441,12 @@ namespace GGHub.Infrastructure.Services
         }
 
         /// <summary>Model ciktisini temizler ve dogrular; gecmezse null. Dil tutmadiysa wrongLanguage = true.</summary>
-        private static AiText? Clean(GeminiGenerateResult result, string lang, int maxChars, bool requirePlaceholder, out bool wrongLanguage)
+        private static AiText? Clean(GeminiGenerateResult result, string lang, int maxChars, bool requirePlaceholder, bool allowHashtags, out bool wrongLanguage)
         {
             wrongLanguage = false;
             if (result.Text is null) return null;
 
-            var clean = Sanitize(result.Text, maxChars, lang, keepPlaceholder: requirePlaceholder);
+            var clean = Sanitize(result.Text, maxChars, lang, keepPlaceholder: requirePlaceholder, allowHashtags: allowHashtags);
             if (string.IsNullOrWhiteSpace(clean)) return null;
             if (requirePlaceholder && !clean.Contains(GamePlaceholder)) return null;
             if (!AiLanguage.Matches(clean, lang))
@@ -436,7 +468,7 @@ namespace GGHub.Infrastructure.Services
         /// ve uzun tire temizlenir (arayuzde em dash yasak), bas-son tirnaklar ve bosluklar kirpilir,
         /// uzunluk cumle sinirinda kesilir.
         /// </summary>
-        public static string Sanitize(string text, int maxChars, string lang, bool keepPlaceholder = false)
+        public static string Sanitize(string text, int maxChars, string lang, bool keepPlaceholder = false, bool allowHashtags = false)
         {
             var s = text.Trim();
             s = UrlRegex.Replace(s, "");
@@ -446,13 +478,31 @@ namespace GGHub.Infrastructure.Services
             s = s.Replace(" — ", ", ").Replace(" – ", ", ").Replace("—", "-").Replace("–", "-");
             if (!keepPlaceholder) s = s.Replace(GamePlaceholder, AiLanguage.Normalize(lang) == AiLanguage.En ? "this game" : "bu oyun");
 
+            // Hashtag serbestse satir basindaki "#konu" korunur; yalniz markdown basligi ("# Baslik") atilir.
             var lines = s.Split('\n')
-                .Select(l => l.TrimStart('#', '-', '*', ' ').Trim())
+                .Select(l => allowHashtags
+                    ? MarkdownHeadingRegex.Replace(l.TrimStart('-', '*', ' '), "").Trim()
+                    : l.TrimStart('#', '-', '*', ' ').Trim())
                 .Where(l => l.Length > 0);
             s = string.Join("\n", lines);
+            if (allowHashtags) s = KeepFirstHashtag(s);
             s = SpaceRegex.Replace(s, " ").Trim().Trim('"', '\'', '“', '”').Trim();
 
             return Trim(s, maxChars);
+        }
+
+        private static readonly Regex MarkdownHeadingRegex = new(@"^#{1,6}(\s+|$)", RegexOptions.Compiled);
+        private static readonly Regex HashtagRegex = new(GGHub.Core.Specifications.HashtagTokens.PatternSource, RegexOptions.Compiled);
+
+        /// <summary>Model birden fazla hashtag yazarsa yalniz ilki kalir; digerleri metinden atilir.</summary>
+        private static string KeepFirstHashtag(string s)
+        {
+            var seen = false;
+            return HashtagRegex.Replace(s, m =>
+            {
+                if (!seen) { seen = true; return m.Value; }
+                return m.Groups[1].Value;
+            });
         }
 
         private static string Trim(string s, int maxChars)

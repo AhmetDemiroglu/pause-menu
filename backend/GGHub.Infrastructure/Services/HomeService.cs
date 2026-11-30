@@ -13,11 +13,13 @@ namespace GGHub.Infrastructure.Services
         private readonly GGHubDbContext _context;
         private readonly IGameService _gameService;
         private readonly IMemoryCache _cache;
+        private readonly ITopicService _topicService;
         private static readonly Random _random = new();
         private const int TopGamerCount = 10;
 
-        public HomeService(GGHubDbContext context, IGameService gameService, IMemoryCache cache)
+        public HomeService(GGHubDbContext context, IGameService gameService, IMemoryCache cache, ITopicService topicService)
         {
+            _topicService = topicService;
             _context = context;
             _gameService = gameService;
             _cache = cache;
@@ -227,6 +229,9 @@ namespace GGHub.Infrastructure.Services
                 .ToList();
 
             viewModel.SiteStats = await GetSiteStatsAsync();
+
+            // Trend konular: yeterli konu yoksa bos doner, istemci karti hic cizmez.
+            viewModel.TrendingTopics = await _topicService.GetTrendingAsync();
 
             return viewModel;
         }

@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { MentionText } from '@/src/components/common/MentionText';
 import { useTheme } from '@/src/hooks/use-theme';
 import { MentionTargetType, type PostMention } from '@/src/models/post';
+import { parseHashtags } from '@/src/utils/hashtags';
 
 /**
  * Gonderi metnindeki TIPLI etiket token'i. Backend'deki
@@ -88,6 +89,8 @@ export function PostText({ body, mentions, style, numberOfLines, linkify = true 
   const { colors, isDark } = useTheme();
   const router = useRouter();
   const parts = useMemo(() => parse(body ?? '', mentions), [body, mentions]);
+  // Sunucunun sakladigi etiketler: metindeki ilk bes farkli "#konu". Tipli token'lar "#" icermez.
+  const hashtagKeys = useMemo(() => new Set(parseHashtags(body ?? '')), [body]);
 
   const colorFor = (type: MentionTargetType) => {
     if (type === MentionTargetType.Game) return colors.mentionGame;
@@ -112,7 +115,7 @@ export function PostText({ body, mentions, style, numberOfLines, linkify = true 
       {parts.map((part) => {
         if (part.kind === 'text') {
           return (
-            <MentionText key={part.key} body={part.value} style={style} linkify={linkify} />
+            <MentionText key={part.key} body={part.value} style={style} linkify={linkify} hashtagKeys={hashtagKeys} />
           );
         }
 

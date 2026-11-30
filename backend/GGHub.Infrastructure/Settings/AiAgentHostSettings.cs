@@ -24,5 +24,11 @@ namespace GGHub.Infrastructure.Settings
 
         /// <summary>Planlayicinin calisma araligi (dakika).</summary>
         public int PlanIntervalMinutes { get; set; } = 15;
+
+        /// <summary>
+        /// Bot oyun gonderilerinin ve sohbet acilislarinin yuzde kacinda bir hashtag istenir.
+        /// Amac ozelligin gorunmesi; botlar trend sayimina girmez. 0 = hic.
+        /// </summary>
+        public int HashtagSharePercent { get; set; } = 35;
     }
 }

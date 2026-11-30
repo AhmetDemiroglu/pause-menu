@@ -25,6 +25,7 @@ import { SeptimusSignature } from '@/src/components/common/SeptimusSignature';
 import { useLocale } from '@/src/hooks/use-locale';
 import { useAuth } from '@/src/hooks/use-auth';
 import { getMyProfile } from '@/src/api/profile';
+import { getTrendingTopics } from '@/src/api/topic';
 import { displayName as resolveDisplayName } from '@/src/utils/display-name';
 import { useConfirm } from '@/src/components/common/ConfirmDialog';
 import { Avatar } from '@/src/components/common/Avatar';
@@ -56,9 +57,11 @@ interface NavRowProps {
   colors: ThemeColors;
   danger?: boolean;
   muted?: boolean;
+  /** Satir sonunda soluk kisa bilgi (ornek: konuyu konusan kisi sayisi). */
+  trailing?: string;
 }
 
-function NavRow({ icon, label, onPress, colors, danger = false, muted = false }: NavRowProps) {
+function NavRow({ icon, label, onPress, colors, danger = false, muted = false, trailing }: NavRowProps) {
   const color = danger ? colors.error : muted ? colors.textSecondary : colors.text;
   return (
     <Pressable
@@ -70,11 +73,16 @@ function NavRow({ icon, label, onPress, colors, danger = false, muted = false }:
     >
       <Ionicons name={icon} size={muted ? 21 : 23} color={color} />
       <Text
-        style={[muted ? styles.navLabelMuted : styles.navLabel, { color }]}
+        style={[muted ? styles.navLabelMuted : styles.navLabel, trailing ? styles.navLabelFlex : null, { color }]}
         numberOfLines={1}
       >
         {label}
       </Text>
+      {trailing ? (
+        <Text style={[styles.navTrailing, { color: colors.textSecondary }]} numberOfLines={1}>
+          {trailing}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -333,6 +341,16 @@ export function AppSidebar({ children }: AppSidebarProps) {
     enabled: isAuthenticated,
     staleTime: 1000 * 60 * 10,
   });
+  // "Neler konusuluyor?": sunucu yeterli konu yoksa bos liste doner ve bolum HIC cizilmez.
+  // Sidebar hep monte oldugu icin sorgu uygulama acilisinda bir kez gider, 5 dk taze sayilir.
+  const { data: trendingTopics } = useQuery({
+    queryKey: ['trending-topics'],
+    queryFn: getTrendingTopics,
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+  });
+  const topics = (trendingTopics ?? []).slice(0, 5);
+
   const hasRealName = !!(myProfile?.firstName || myProfile?.lastName);
   const displayName = hasRealName && myProfile
     ? resolveDisplayName(myProfile)
@@ -432,6 +450,27 @@ export function AppSidebar({ children }: AppSidebarProps) {
             <NavRow icon="newspaper-outline" label={nav.news} onPress={() => navigate('/news')} colors={colors} />
             <NavRow icon="hardware-chip-outline" label={nav.aiClub} onPress={() => navigate('/ai-bots')} colors={colors} />
           </View>
+
+          {/* ── Trend konular (yalniz konu varken) ── */}
+          {topics.length > 0 ? (
+            <>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{messages.topics.sidebarTitle}</Text>
+              <View style={styles.navGroup}>
+                {topics.map((topic) => (
+                  <NavRow
+                    key={`${topic.kind}-${topic.key}`}
+                    icon={topic.kind === 'game' ? 'game-controller-outline' : 'pricetag-outline'}
+                    label={topic.label}
+                    trailing={messages.topics.people.replace('{count}', String(topic.peopleCount))}
+                    onPress={() => navigate(`/topics/${topic.kind}/${encodeURIComponent(topic.key)}`)}
+                    colors={colors}
+                    muted
+                  />
+                ))}
+              </View>
+            </>
+          ) : null}
 
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
@@ -691,6 +730,19 @@ const styles = StyleSheet.create({
   navLabelMuted: {
     fontSize: FontSize.md + 1,
     fontWeight: '500',
+  },
+  navLabelFlex: {
+    flex: 1,
+  },
+  navTrailing: {
+    fontSize: FontSize.sm,
+    fontWeight: '500',
+  },
+  sectionTitle: {
+    fontSize: FontSize.sm,
+    fontWeight: '700',
+    paddingHorizontal: 2,
+    paddingBottom: Spacing.xs,
   },
   /* Settings (theme + language) */
   settingRow: {

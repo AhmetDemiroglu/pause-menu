@@ -400,6 +400,8 @@ export const trMessages = {
         trendingTitle: "Trend Oyunlar",
         goToSlide: "{index}. slayta git",
         trendingEmpty: "Henüz trend oyun yok.",
+        topicsTitle: "Neler konuşuluyor?",
+        topicsPeople: "{count} kişi konuşuyor",
         leaderboardTitle: "Liderlik Tablosu",
         leaderboardEmpty: "Henüz lider yok.",
         levelShort: "Sv.",
@@ -1640,6 +1642,12 @@ export const trMessages = {
         notFoundDescription: "Bu inceleme silinmiş olabilir veya hiç var olmamış olabilir.",
         backHome: "Ana sayfaya dön",
         reviewOf: "{game} incelemesi",
+    },
+    topics: {
+        title: "Konu",
+        pageSubtitle: "Bu konudaki gönderiler",
+        empty: "Bu konuda henüz gönderi yok.",
+        suggestPosts: "{count} gönderi",
     },
     posts: {
         newTitle: "Yeni gönderi",

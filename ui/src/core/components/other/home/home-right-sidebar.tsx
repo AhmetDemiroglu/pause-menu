@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Crown, Flame, Star, Trophy } from "lucide-react";
+import { Crown, Flame, Gamepad2, Hash, MessagesSquare, Star, Trophy } from "lucide-react";
 import { HomeGame, LeaderboardUser } from "@/models/home/home.model";
+import type { TrendingTopic } from "@/models/topic/topic.model";
+import { topicPath } from "@/core/lib/topics";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { buildLocalizedPathname } from "@/i18n/config";
 import { getGameImageUrl, getImageUrl } from "@/core/lib/get-image-url";
@@ -12,11 +14,16 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar
 interface HomeRightSidebarProps {
     trending: HomeGame[];
     leaders: LeaderboardUser[];
+    /** "Neler konusuluyor?": bossa kart HIC cizilmez (bos tablo gosterilmez). */
+    topics?: TrendingTopic[];
     /** Canli katalog sayisi (useSiteStats). */
     totalGames?: number;
 }
 
-export default function HomeRightSidebar({ trending, leaders, totalGames }: HomeRightSidebarProps) {
+/** Uc kart ayni sutunda: her biri en fazla bes satir, sutun kucuk ekranda da kaymadan sigsin. */
+const ROWS = 5;
+
+export default function HomeRightSidebar({ trending, leaders, topics = [], totalGames }: HomeRightSidebarProps) {
     const locale = useCurrentLocale();
     const t = useI18n();
 
@@ -28,7 +35,7 @@ export default function HomeRightSidebar({ trending, leaders, totalGames }: Home
                     <h3 className="text-sm font-bold tracking-tight">{t("home.trendingTitle")}</h3>
                 </div>
                 <div className="space-y-2">
-                    {trending.slice(0, 8).map((game, index) => (
+                    {trending.slice(0, ROWS).map((game, index) => (
                         <Link
                             href={buildLocalizedPathname(`/games/${game.slug || game.rawgId}`, locale)}
                             key={game.id}
@@ -75,7 +82,7 @@ export default function HomeRightSidebar({ trending, leaders, totalGames }: Home
                     </Link>
                 </div>
                 <div className="space-y-1">
-                    {leaders.map((user, index) => (
+                    {leaders.slice(0, ROWS).map((user, index) => (
                         <Link href={buildLocalizedPathname(`/profiles/${user.username}`, locale)} key={user.userId}>
                             <div className="group flex items-center gap-2.5 rounded-lg p-2 transition-colors hover:bg-muted/50">
                                 <div className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
@@ -107,6 +114,38 @@ export default function HomeRightSidebar({ trending, leaders, totalGames }: Home
                     {leaders.length === 0 ? <p className="py-4 text-center text-xs text-muted-foreground">{t("home.leaderboardEmpty")}</p> : null}
                 </div>
             </div>
+
+            {topics.length > 0 ? (
+                <div>
+                    <div className="mb-3 flex items-center gap-2">
+                        <MessagesSquare className="h-4 w-4 text-primary" />
+                        <h3 className="text-sm font-bold tracking-tight">{t("home.topicsTitle")}</h3>
+                    </div>
+                    <div className="space-y-1">
+                        {topics.slice(0, ROWS).map((topic, index) => (
+                            <Link
+                                href={buildLocalizedPathname(topicPath(topic), locale)}
+                                key={`${topic.kind}-${topic.key}`}
+                                rel="nofollow"
+                                className="group flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-muted/50"
+                            >
+                                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-bold ${index < 3 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+                                    {index + 1}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-xs font-semibold transition-colors group-hover:text-primary">{topic.label}</p>
+                                    <p className="mt-0.5 text-[10px] text-muted-foreground">{t("home.topicsPeople", { count: topic.peopleCount })}</p>
+                                </div>
+                                {topic.kind === "game" ? (
+                                    <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                ) : (
+                                    <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                )}
+                            </Link>
+                        ))}
+                    </div>
+                </div>
+            ) : null}
 
             <Link href={buildLocalizedPathname("/discover", locale)} className="group block rounded-xl border border-border/50 bg-card/50 p-4 transition-colors hover:border-primary/30">
                 <p className="text-sm font-semibold transition-colors group-hover:text-primary">{t("home.discoverTitle")}</p>

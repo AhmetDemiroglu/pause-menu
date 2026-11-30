@@ -1,7 +1,9 @@
 import React, { useMemo } from 'react';
 import { Text, type StyleProp, type TextStyle } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/hooks/use-theme';
 import { UserLinkMention } from '@/src/components/common/UserLink';
+import { splitHashtags } from '@/src/utils/hashtags';
 
 /**
  * Backend'deki MentionService.MentionRegex'in AYNISI, ama lookbehind'siz.
@@ -70,6 +72,12 @@ interface MentionTextProps {
    * dokunusuyla catisir ve kullanici yanlislikla profile duser.
    */
   linkify?: boolean;
+  /**
+   * Verilirse "#konu" etiketleri de boyanir ve konu ekranina goturur. Yalniz GONDERILERDE verilir
+   * (PostText): inceleme ve yorumlarda etiket saklanmaz. Kume, sunucunun bu gonderi icin sakladigi
+   * etiket anahtarlaridir (ilk bes farkli etiket).
+   */
+  hashtagKeys?: ReadonlySet<string>;
 }
 
 /**
@@ -81,8 +89,9 @@ interface MentionTextProps {
  * /profiles/{gizli} ayni sekilde 404 verir; yani linkin varligindan bir hesabin
  * var oldugu ya da gizli oldugu ANLASILAMAZ. Hicbir sey sizmaz.
  */
-export function MentionText({ body, style, mentionStyle, numberOfLines, linkify = true }: MentionTextProps) {
+export function MentionText({ body, style, mentionStyle, numberOfLines, linkify = true, hashtagKeys }: MentionTextProps) {
   const { colors, isDark } = useTheme();
+  const router = useRouter();
   const parts = useMemo(() => parseMentions(body ?? ''), [body]);
 
   // Koyu temada primary (#FF2E88) koyu zeminde sonuk kaliyor; bir ton acigi
@@ -94,7 +103,28 @@ export function MentionText({ body, style, mentionStyle, numberOfLines, linkify 
     <Text style={style} numberOfLines={numberOfLines}>
       {parts.map((part) =>
         part.kind === 'text' ? (
-          <Text key={part.key}>{part.value}</Text>
+          hashtagKeys && hashtagKeys.size > 0 ? (
+            // Kume kopyalanir: splitHashtags yeni anahtar ekleyebilir, gonderinin kumesi bozulmasin.
+            splitHashtags(part.value, new Set(hashtagKeys)).map((segment, i) =>
+              segment.kind === 'text' || !hashtagKeys.has(segment.key) ? (
+                <Text key={`${part.key}-${i}`}>{segment.value}</Text>
+              ) : (
+                <Text
+                  key={`${part.key}-${i}`}
+                  style={{ color: accent, fontWeight: '600' }}
+                  onPress={
+                    linkify
+                      ? () => router.push(`/topics/tag/${encodeURIComponent(segment.key)}` as never)
+                      : undefined
+                  }
+                >
+                  {segment.value}
+                </Text>
+              ),
+            )
+          ) : (
+            <Text key={part.key}>{part.value}</Text>
+          )
         ) : linkify ? (
           <UserLinkMention key={part.key} username={part.username} style={mentionStyles} />
         ) : (

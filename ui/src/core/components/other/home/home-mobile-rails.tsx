@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Crown, Flame, Star, Trophy } from "lucide-react";
+import { Crown, Flame, Gamepad2, Hash, MessagesSquare, Star, Trophy } from "lucide-react";
 import { HomeGame, LeaderboardUser } from "@/models/home/home.model";
+import type { TrendingTopic } from "@/models/topic/topic.model";
+import { topicPath } from "@/core/lib/topics";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { buildLocalizedPathname } from "@/i18n/config";
 import { getGameImageUrl, getImageUrl } from "@/core/lib/get-image-url";
@@ -12,6 +14,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar
 interface HomeMobileRailsProps {
     trending: HomeGame[];
     leaders: LeaderboardUser[];
+    /** "Neler konusuluyor?": bossa serit hic cizilmez. */
+    topics?: TrendingTopic[];
 }
 
 /**
@@ -19,14 +23,16 @@ interface HomeMobileRailsProps {
  * dikey alanı az kaplayacak şekilde yatay kaydırılabilir gösterir; böylece
  * altındaki aktivite akışı X-benzeri kesintisiz sonsuz scroll olarak kalır.
  */
-export default function HomeMobileRails({ trending, leaders }: HomeMobileRailsProps) {
+export default function HomeMobileRails({ trending, leaders, topics = [] }: HomeMobileRailsProps) {
     const locale = useCurrentLocale();
     const t = useI18n();
 
     const hasTrending = trending.length > 0;
     const hasLeaders = leaders.length > 0;
 
-    if (!hasTrending && !hasLeaders) return null;
+    const hasTopics = topics.length > 0;
+
+    if (!hasTrending && !hasLeaders && !hasTopics) return null;
 
     return (
         <div className="space-y-5">
@@ -119,6 +125,36 @@ export default function HomeMobileRails({ trending, leaders }: HomeMobileRailsPr
                                 <span className="text-[10px] font-medium text-primary">
                                     {t("home.levelShort")} {leader.level}
                                 </span>
+                            </Link>
+                        ))}
+                    </div>
+                </section>
+            ) : null}
+
+            {/* Akisin hemen ustunde: ilk serit (LCP gorseli) yerinden oynamasin diye en sonda. */}
+            {hasTopics ? (
+                <section>
+                    <div className="mb-2.5 flex items-center gap-2">
+                        <MessagesSquare className="h-4 w-4 text-primary" />
+                        <h3 className="text-sm font-bold tracking-tight">{t("home.topicsTitle")}</h3>
+                    </div>
+                    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+                        {topics.slice(0, 5).map((topic) => (
+                            <Link
+                                key={`${topic.kind}-${topic.key}`}
+                                href={buildLocalizedPathname(topicPath(topic), locale)}
+                                rel="nofollow"
+                                className="group flex shrink-0 items-center gap-2 rounded-full border border-border/50 bg-card/50 py-1.5 pl-2.5 pr-3 transition-colors hover:bg-card/80"
+                            >
+                                {topic.kind === "game" ? (
+                                    <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                ) : (
+                                    <Hash className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                )}
+                                <span className="max-w-[160px] truncate text-xs font-semibold transition-colors group-hover:text-primary">
+                                    {topic.kind === "tag" ? topic.label.replace(/^#/, "") : topic.label}
+                                </span>
+                                <span className="text-[10px] text-muted-foreground">{topic.peopleCount}</span>
                             </Link>
                         ))}
                     </div>

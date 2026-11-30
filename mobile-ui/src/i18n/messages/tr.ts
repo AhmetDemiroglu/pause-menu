@@ -1445,6 +1445,14 @@ export const trMessages = {
         title: "{username} adlı kullanıcının incelemeleri",
         loadError: "İncelemeler yüklenirken bir hata oluştu.",
     },
+    topics: {
+        title: "Konu",
+        sidebarTitle: "Neler konuşuluyor?",
+        people: "{count} kişi",
+        pageSubtitle: "Bu konudaki gönderiler",
+        empty: "Bu konuda henüz gönderi yok.",
+        suggestPosts: "{count} gönderi",
+    },
     posts: {
         placeholder: "Neler oluyor?",
         newTitle: "Yeni gönderi",

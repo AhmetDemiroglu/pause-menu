@@ -83,6 +83,8 @@ namespace GGHub.Infrastructure.Persistence
         public DbSet<PostPollOption> PostPollOptions { get; set; }
         public DbSet<PostPollVote> PostPollVotes { get; set; }
         public DbSet<PostMention> PostMentions { get; set; }
+        public DbSet<Hashtag> Hashtags { get; set; }
+        public DbSet<PostHashtag> PostHashtags { get; set; }
         public DbSet<BirthdayGreeting> BirthdayGreetings { get; set; }
         public DbSet<AiAgentProfile> AiAgentProfiles { get; set; }
         public DbSet<AiAgentTask> AiAgentTasks { get; set; }
@@ -716,6 +718,34 @@ namespace GGHub.Infrastructure.Persistence
                 // "Bu gonderiyi repost ettim mi" ve repost zinciri gorunurluk suzgeci.
                 entity.HasIndex(e => e.RepostOfPostId)
                     .HasDatabaseName("IX_Posts_RepostOfPostId");
+            });
+
+            modelBuilder.Entity<Hashtag>(entity =>
+            {
+                entity.Property(e => e.Key).HasMaxLength(30).IsRequired();
+                entity.Property(e => e.Display).HasMaxLength(30).IsRequired();
+
+                // Tekillik anahtarda: ayni konu tek satir. PostService cakismayi
+                // ON CONFLICT DO NOTHING ile yutar, gonderi dusmez.
+                entity.HasIndex(e => e.Key).IsUnique().HasDatabaseName("IX_Hashtags_Key");
+            });
+
+            modelBuilder.Entity<PostHashtag>(entity =>
+            {
+                entity.HasKey(k => new { k.PostId, k.HashtagId });
+
+                entity.HasOne(e => e.Post)
+                    .WithMany(p => p.Hashtags)
+                    .HasForeignKey(e => e.PostId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Hashtag)
+                    .WithMany(h => h.Posts)
+                    .HasForeignKey(e => e.HashtagId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                // Konu sayfasi ve trend sayimi etiketten gonderiye gider.
+                entity.HasIndex(e => e.HashtagId).HasDatabaseName("IX_PostHashtags_HashtagId");
             });
 
             modelBuilder.Entity<PostLike>(entity =>
