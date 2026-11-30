@@ -65,9 +65,10 @@ export default function StoryRail({ initialFeed }: { initialFeed: StoryFeed | nu
     }, [feed?.seenIds, localSeen]);
 
     const rings = useMemo(() => storySanitizeRings(feed?.rings), [feed?.rings]);
-    // Sira yalniz liste degisince yeniden kurulur: izlerken daireler yer degistirmesin.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    const ordered = useMemo(() => storyOrderRings(rings, seen), [rings, feed?.seenIds]);
+    // Izlenmeyen daireler one gecer, ama izlerken DEGIL: izleyici acikken sira acilis anindaki
+    // izlenenlerle donar, kapaninca guncel izlenenlerle yeniden kurulur.
+    const frozenSeen = viewer?.seen;
+    const ordered = useMemo(() => storyOrderRings(rings, frozenSeen ?? seen), [rings, frozenSeen, seen]);
 
     // Rozet ("23 gun") yanittaki sunucu saatiyle hesaplanir: sunucu ve istemci ayni metni cizer.
     const referenceMs = feed ? Date.parse(feed.serverTime) : 0;
@@ -95,12 +96,14 @@ export default function StoryRail({ initialFeed }: { initialFeed: StoryFeed | nu
     useEffect(() => () => flush(), [flush]);
 
     const open = (index: number) => setViewer({ rings: ordered, startRing: index, seen });
+    const scroller = useRef<HTMLDivElement>(null);
     const close = useCallback(() => {
         flush();
         setViewer(null);
+        // Sira yeniden kurulur; izlenmeyenler basta, liste de basa doner.
+        scroller.current?.scrollTo({ left: 0 });
     }, [flush]);
 
-    const scroller = useRef<HTMLDivElement>(null);
     const [edges, setEdges] = useState({ start: false, end: false });
     const measure = useCallback(() => {
         const element = scroller.current;
