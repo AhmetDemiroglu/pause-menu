@@ -17,8 +17,6 @@ import { FontSize, Spacing, BorderRadius } from '@/src/constants/theme';
 import { getHomeContent } from '@/src/api/home';
 import { getSuggestedUsers } from '@/src/api/social';
 import { getSuggestedAgents } from '@/src/api/ai-club';
-import { getMyProfile } from '@/src/api/profile';
-import { displayName } from '@/src/utils/display-name';
 import { HeroSlider } from '@/src/components/home/HeroSlider';
 import { StoryRail } from '@/src/components/stories/StoryRail';
 import { STORY_QUERY_KEY } from '@/src/utils/story-session';
@@ -46,9 +44,8 @@ function HomeSkeleton() {
 export default function HomeScreen() {
   const { colors } = useTheme();
   const { messages } = useLocale();
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const tabBarHeight = useTabBarHeight();
-  const t = messages.home;
 
   const {
     data: homeContent,
@@ -71,12 +68,6 @@ export default function HomeScreen() {
   const { data: agentSuggestions } = useQuery({
     queryKey: ['suggestedAgents'],
     queryFn: () => getSuggestedAgents(8),
-    enabled: isAuthenticated,
-  });
-
-  const { data: myProfile } = useQuery({
-    queryKey: ['myProfile'],
-    queryFn: getMyProfile,
     enabled: isAuthenticated,
   });
 
@@ -120,32 +111,15 @@ export default function HomeScreen() {
     );
   }
 
-  // Selamlama: varsa AD SOYAD ön planda, altında @username (yoksa sadece username).
-  const hasRealName = !!(myProfile?.firstName || myProfile?.lastName);
-  const greetingName = myProfile
-    ? displayName(myProfile)
-    : user?.username ?? '';
-
   const topSections = (
     <>
       {/* Hikaye sirasi en ustte, ust cubugun hemen altinda. Hikaye yoksa hic yer kaplamaz. */}
       <StoryRail />
 
-      {user ? (
-        <View style={styles.header}>
-          <Text style={[styles.greeting, { color: colors.textSecondary }]}>{t.welcome}</Text>
-          <Text style={[styles.displayName, { color: colors.text }]} numberOfLines={1}>
-            {greetingName}
-          </Text>
-          {hasRealName && user ? (
-            <Text style={[styles.handle, { color: colors.textSecondary }]} numberOfLines={1}>
-              @{user.username}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-
-      <HeroSlider games={homeContent.heroGames} />
+      {/* Ust bosluk burada: hikaye sirasi olsa da olmasa da kartlar ayni aralikla baslar. */}
+      <View style={styles.hero}>
+        <HeroSlider games={homeContent.heroGames} />
+      </View>
 
       <BentoGrid
         trendingGames={homeContent.trendingLocal}
@@ -205,21 +179,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {},
-  header: {
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.xl,
-  },
-  greeting: {
-    fontSize: FontSize.md,
-  },
-  displayName: {
-    fontSize: FontSize.xxl,
-    fontWeight: '700',
-    marginTop: Spacing.xs,
-  },
-  handle: {
-    fontSize: FontSize.sm,
-    marginTop: 2,
+  hero: {
+    paddingTop: Spacing.md,
   },
   errorText: {
     fontSize: FontSize.md,

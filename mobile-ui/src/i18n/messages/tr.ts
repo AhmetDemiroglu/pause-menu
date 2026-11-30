@@ -468,7 +468,6 @@ export const trMessages = {
         },
     },
     home: {
-        welcome: "Tekrar hoş geldin",
         heroCta: "İncelemeye Başla",
         joinTitle: "Topluluğa Katıl",
         joinDescription: "Arkadaşlarını takip et, aktivitelerini kaçırma ve oyun dünyasının nabzını tut.",

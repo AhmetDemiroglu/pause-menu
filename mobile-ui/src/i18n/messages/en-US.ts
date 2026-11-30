@@ -468,7 +468,6 @@ export const enUSMessages = {
         },
     },
     home: {
-        welcome: "Welcome back",
         heroCta: "Start Reviewing",
         joinTitle: "Join the community",
         joinDescription: "Follow your friends, keep up with their activity, and stay close to the gaming scene.",

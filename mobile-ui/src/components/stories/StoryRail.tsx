@@ -127,8 +127,8 @@ function RingImage({ image, background }: { image: string | undefined; backgroun
 const styles = StyleSheet.create({
   row: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
+    // Alt bosluk yok: aradaki araligi hemen alttaki kartlarin ust boslugu verir (ana sayfa).
+    paddingTop: Spacing.md,
     gap: 14,
   },
   item: {
