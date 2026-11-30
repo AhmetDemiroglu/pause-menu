@@ -25,5 +25,17 @@ namespace GGHub.Application.Interfaces
         /// atamaz, yalnizca adresi ve boyutlari doner.
         /// </summary>
         Task<PostImageUploadResult> UploadPostImageAsync(int userId, IFormFile file);
+
+        /// <summary>
+        /// Hikaye gorseli (basilmis sahne, ozgun arka plan ya da daire gorseli). Yazi gorsele basili
+        /// oldugu icin kalite gonderi gorselinden yuksek tutulur.
+        /// </summary>
+        Task<PostImageUploadResult> UploadStoryImageAsync(int userId, IFormFile file, int maxEdge);
+
+        /// <summary>Hikaye gorselini siler. Yalniz kendi bucket'imizdaki "stories/" adresleri silinir.</summary>
+        Task DeleteStoryImageAsync(string? url);
+
+        /// <summary>Adres bizim hikaye klasorumuzde mi. Istemciden gelen adres dogrulanirken kullanilir.</summary>
+        bool IsStoryImageUrl(string? url);
     }
 }

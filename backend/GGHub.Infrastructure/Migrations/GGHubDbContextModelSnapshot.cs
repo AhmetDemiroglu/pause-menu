@@ -2266,6 +2266,166 @@ namespace GGHub.Infrastructure.Migrations
                     b.ToTable("SiteEvents");
                 });
 
+            modelBuilder.Entity("GGHub.Core.Entities.Story", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Audience")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("BackgroundUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("CountdownAccent")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<double>("CountdownRotation")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("CountdownScale")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("CountdownShowLabel")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("CountdownStyle")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<double>("CountdownX")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("CountdownY")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DurationSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("GameId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsOfficial")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("KeepAfterReleaseHours")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<string>("LayersJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("LinkLabel")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<bool>("LinkToGame")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LinkUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly?>("ManualReleaseDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("MediaType")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("MediaUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("OwnerUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<TimeOnly?>("ReleaseTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<string>("RingImageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_Stories_GameId");
+
+                    b.HasIndex("OwnerUserId")
+                        .HasDatabaseName("IX_Stories_OwnerUserId");
+
+                    b.HasIndex("Status", "PublishedAt")
+                        .HasDatabaseName("IX_Stories_Status_PublishedAt");
+
+                    b.ToTable("Stories");
+                });
+
+            modelBuilder.Entity("GGHub.Core.Entities.StorySettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Visibility")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("StorySettings");
+                });
+
+            modelBuilder.Entity("GGHub.Core.Entities.StoryView", b =>
+                {
+                    b.Property<int>("StoryId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FirstViewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("LastViewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("StoryId", "UserId");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("IX_StoryViews_UserId");
+
+                    b.ToTable("StoryViews");
+                });
+
             modelBuilder.Entity("GGHub.Core.Entities.User", b =>
                 {
                     b.Property<int>("Id")
@@ -3192,6 +3352,43 @@ namespace GGHub.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("GGHub.Core.Entities.Story", b =>
+                {
+                    b.HasOne("GGHub.Core.Entities.Game", "Game")
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("GGHub.Core.Entities.User", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+
+                    b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("GGHub.Core.Entities.StoryView", b =>
+                {
+                    b.HasOne("GGHub.Core.Entities.Story", "Story")
+                        .WithMany("Views")
+                        .HasForeignKey("StoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GGHub.Core.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Story");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("GGHub.Core.Entities.UserAchievement", b =>
                 {
                     b.HasOne("GGHub.Core.Entities.Achievement", "Achievement")
@@ -3439,6 +3636,11 @@ namespace GGHub.Infrastructure.Migrations
                     b.Navigation("Replies");
 
                     b.Navigation("Votes");
+                });
+
+            modelBuilder.Entity("GGHub.Core.Entities.Story", b =>
+                {
+                    b.Navigation("Views");
                 });
 
             modelBuilder.Entity("GGHub.Core.Entities.User", b =>

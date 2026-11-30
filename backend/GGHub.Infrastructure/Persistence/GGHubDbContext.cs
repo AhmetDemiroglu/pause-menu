@@ -85,6 +85,9 @@ namespace GGHub.Infrastructure.Persistence
         public DbSet<PostMention> PostMentions { get; set; }
         public DbSet<Hashtag> Hashtags { get; set; }
         public DbSet<PostHashtag> PostHashtags { get; set; }
+        public DbSet<Story> Stories { get; set; }
+        public DbSet<StoryView> StoryViews { get; set; }
+        public DbSet<StorySettings> StorySettings { get; set; }
         public DbSet<BirthdayGreeting> BirthdayGreetings { get; set; }
         public DbSet<AiAgentProfile> AiAgentProfiles { get; set; }
         public DbSet<AiAgentTask> AiAgentTasks { get; set; }
@@ -1041,6 +1044,58 @@ namespace GGHub.Infrastructure.Persistence
                 entity.Property(e => e.Holder).HasMaxLength(64);
                 entity.Property(e => e.LastCompletedBy).HasMaxLength(64);
                 entity.HasData(new NewsRunLease { Id = 1, ExpiresAt = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc) });
+            });
+
+            // Hikayeler (faz 1: admin paylasir). Durum sorgulari hep Status + PublishedAt uzerinden.
+            modelBuilder.Entity<Story>(entity =>
+            {
+                entity.Property(e => e.MediaUrl).HasMaxLength(500);
+                entity.Property(e => e.BackgroundUrl).HasMaxLength(500);
+                entity.Property(e => e.RingImageUrl).HasMaxLength(500);
+                entity.Property(e => e.LinkUrl).HasMaxLength(500);
+                entity.Property(e => e.LinkLabel).HasMaxLength(40);
+                entity.Property(e => e.Language).HasMaxLength(5);
+                entity.Property(e => e.CountdownStyle).HasMaxLength(20).IsRequired();
+                entity.Property(e => e.CountdownAccent).HasMaxLength(20).IsRequired();
+
+                entity.HasOne(e => e.Owner)
+                    .WithMany()
+                    .HasForeignKey(e => e.OwnerUserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                // Oyun katalogdan silinirse hikaye kalir; geri sayim tarihi cozulemedigi icin arsive duser.
+                entity.HasOne(e => e.Game)
+                    .WithMany()
+                    .HasForeignKey(e => e.GameId)
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasIndex(e => new { e.Status, e.PublishedAt }).HasDatabaseName("IX_Stories_Status_PublishedAt");
+                entity.HasIndex(e => e.OwnerUserId).HasDatabaseName("IX_Stories_OwnerUserId");
+                entity.HasIndex(e => e.GameId).HasDatabaseName("IX_Stories_GameId");
+            });
+
+            // Kisi basina tek satir: sayi tekil izleyicidir, tekrar izleme LastViewedAt'i gunceller.
+            modelBuilder.Entity<StoryView>(entity =>
+            {
+                entity.HasKey(k => new { k.StoryId, k.UserId });
+
+                entity.HasOne(e => e.Story)
+                    .WithMany(s => s.Views)
+                    .HasForeignKey(e => e.StoryId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.User)
+                    .WithMany()
+                    .HasForeignKey(e => e.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(e => e.UserId).HasDatabaseName("IX_StoryViews_UserId");
+            });
+
+            // StorySettings: tek satir (Id = 1), gorunurluk salteri.
+            modelBuilder.Entity<StorySettings>(entity =>
+            {
+                entity.Property(e => e.Id).ValueGeneratedNever();
             });
 
             // Haber ayarlari: AiSettingsProvider satiri ham SQL ile acarken bu kolonlari yazmiyor,

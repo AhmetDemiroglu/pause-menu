@@ -22,7 +22,7 @@ namespace GGHub.Core.Specifications
         /// </summary>
         public static readonly TimeSpan UpcomingSignalLifetime = TimeSpan.FromDays(180);
 
-        private const int TurkeyUtcOffsetHours = 3;
+        public const int TurkeyUtcOffsetHours = 3;
 
         public static bool IsUnreleased(Game game, DateTime utcNow) =>
             IsUnreleased(game.Released, game.UpcomingSeenAt, utcNow);
@@ -81,7 +81,8 @@ namespace GGHub.Core.Specifications
         public static bool? IgdbSignal(long? firstReleaseDate, int? hypes) =>
             firstReleaseDate is > 0 ? false : hypes is > 0 ? true : null;
 
-        private static bool TryParseFullDate(string? released, out DateOnly date)
+        /// <summary>Tam "yyyy-MM-dd" tarihi. Hikaye geri sayimi (StoryRelease) ayni kurali kullanir.</summary>
+        public static bool TryParseFullDate(string? released, out DateOnly date)
         {
             date = default;
             if (string.IsNullOrWhiteSpace(released) || released.Length < 10) return false;

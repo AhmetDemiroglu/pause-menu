@@ -115,6 +115,20 @@ namespace GGHub.Infrastructure.Services
             return await UploadToStorageAsync(userId, file, "posts", PostImageMaxEdge);
         }
 
+        // Hikaye gorselinde yazi gorsele basilidir: 82 kalitede harf kenarlari bulaniyor.
+        private const int StoryWebpQuality = 90;
+        private const string StoryKeyPrefix = "stories";
+
+        public Task<PostImageUploadResult> UploadStoryImageAsync(int userId, IFormFile file, int maxEdge) =>
+            UploadToStorageAsync(userId, file, StoryKeyPrefix, Math.Clamp(maxEdge, 64, 1920), StoryWebpQuality);
+
+        public Task DeleteStoryImageAsync(string? url) => DeleteOwnedObjectAsync(url, StoryKeyPrefix);
+
+        public bool IsStoryImageUrl(string? url) =>
+            !string.IsNullOrEmpty(url)
+            && url.StartsWith($"{_publicR2Url}/{StoryKeyPrefix}/", StringComparison.Ordinal)
+            && !url.Contains("..") && !url.Contains('?');
+
         private async Task<string> UploadAndAssignAsync(
             int userId,
             IFormFile file,
@@ -150,7 +164,8 @@ namespace GGHub.Infrastructure.Services
             int userId,
             IFormFile file,
             string keyPrefix,
-            int maxEdge)
+            int maxEdge,
+            int quality = WebpQuality)
         {
             if (file == null || file.Length == 0)
                 throw new ArgumentException(AppText.Get("photo.fileEmpty"));
@@ -169,7 +184,7 @@ namespace GGHub.Infrastructure.Services
             var fileName = $"{keyPrefix}/{userId}-{Guid.NewGuid()}.webp";
             var transferUtility = new TransferUtility(_s3Client);
 
-            var (normalized, width, height) = await NormalizeAsync(file, maxEdge);
+            var (normalized, width, height) = await NormalizeAsync(file, maxEdge, quality);
 
             using (var uploadStream = normalized)
             {
@@ -204,7 +219,7 @@ namespace GGHub.Infrastructure.Services
         /// </summary>
         private const long MaxDecodedPixels = 50_000_000;
 
-        private static async Task<(Stream Stream, int Width, int Height)> NormalizeAsync(IFormFile file, int maxEdge)
+        private static async Task<(Stream Stream, int Width, int Height)> NormalizeAsync(IFormFile file, int maxEdge, int quality)
         {
             Image image;
             try
@@ -251,7 +266,7 @@ namespace GGHub.Infrastructure.Services
                 image.Metadata.XmpProfile = null;
 
                 var output = new MemoryStream();
-                await image.SaveAsync(output, new WebpEncoder { Quality = WebpQuality });
+                await image.SaveAsync(output, new WebpEncoder { Quality = quality });
                 output.Position = 0;
 
                 // Boyutlar kucultme SONRASI okunuyor; istemcinin yer tutucuda

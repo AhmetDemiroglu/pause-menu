@@ -173,6 +173,11 @@ builder.Services.AddScoped<PostService>();
 builder.Services.AddScoped<IPostService>(sp => sp.GetRequiredService<PostService>());
 builder.Services.Configure<GGHub.Application.Dtos.TrendOptions>(builder.Configuration.GetSection("Trends"));
 builder.Services.AddScoped<ITopicService, TopicService>();
+builder.Services.AddScoped<IStoryService, StoryService>();
+// Hikaye duzenleyicisi dis gorseli canvas'a basabilsin diye admin vekili. Yonlendirme izlenmez:
+// izinli alan adi baska bir adrese yonlendirirse istek orada biter.
+builder.Services.AddHttpClient("StoryImageSource", client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<IEmailQueue, EmailQueue>();
 builder.Services.AddHostedService<BackgroundEmailService>();
 // Ikinci mesru istisna (bkz. asagidaki katalog job'lari notu): DownloadPageEvents
@@ -447,6 +452,17 @@ builder.Services.AddRateLimiter(options =>
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+
+    // Hikaye izlenme kaydi: istemci daire degistikce toplu yollar. Izleme hizinin ustunde, taramanin altinda.
+    options.AddPolicy("StoryViewPolicy", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "anonymous",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
