@@ -281,11 +281,12 @@ public sealed class StoryTests(GamificationFixture fx) : IAsyncLifetime
 
         var feed = await FeedAsync();
 
-        Assert.Equal(new[] { "official", $"game-{sooner.Id}", $"game-{later.Id}" }, feed.Rings.Select(r => r.Id));
+        // Sira yayinlanma sirasidir, geri sayim hedefi degil: once yayinlanan "later" one gecer.
+        Assert.Equal(new[] { "official", $"game-{later.Id}", $"game-{sooner.Id}" }, feed.Rings.Select(r => r.Id));
         Assert.Equal(2, feed.Rings[0].Items.Count);
         Assert.All(feed.Rings[0].Items, i => Assert.Null(i.Countdown));
 
-        var ring = feed.Rings[1];
+        var ring = feed.Rings[2];
         Assert.Equal("game", ring.Kind);
         Assert.Equal(sooner.Name, ring.Title);
         var item = Assert.Single(ring.Items);

@@ -96,9 +96,15 @@ namespace GGHub.Infrastructure.Services
                         Items = rows.Select(r => ToItem(r, now)).ToList(),
                     };
                 })
-                .OrderBy(r => r.TargetUtc)
                 .ToList();
             feed.Rings.AddRange(games);
+
+            // Daire sirasi: yayinlanma sirasi (ilk yayinlanan once), dairenin en eski hikayesine gore.
+            // Izlenmeyenleri one almak istemcinin isidir, o da izleyici kapaninca yapilir.
+            feed.Rings = feed.Rings
+                .OrderBy(r => r.Items.Min(i => i.PublishedAt))
+                .ThenBy(r => r.Id, StringComparer.Ordinal)
+                .ToList();
 
             if (viewerId is { } userId)
             {
