@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/src/components/common/Avatar';
 import { useUserLink } from '@/src/components/common/UserLink';
+import { PostText } from '@/src/components/posts/PostText';
 import { useTheme } from '@/src/hooks/use-theme';
 import { useLocale } from '@/src/hooks/use-locale';
 import { ActivityType, type Activity } from '@/src/models/activity';
@@ -18,7 +19,14 @@ const ACTIVITY_ICONS: Record<number, keyof typeof Ionicons.glyphMap> = {
   [ActivityType.Review]: 'chatbubble-ellipses-outline',
   [ActivityType.ListCreated]: 'list-outline',
   [ActivityType.FollowUser]: 'person-add-outline',
+  [ActivityType.Post]: 'chatbox-outline',
+  [ActivityType.Repost]: 'repeat-outline',
 };
+
+/** Repost satirinda gorunen icerik kaynak gonderidir (PostCard ile ayni kural). */
+function postSubject(item: Activity) {
+  return item.postData ? (item.postData.repostOf ?? item.postData) : undefined;
+}
 
 function formatTimeAgo(dateStr: string): string {
   const now = new Date();
@@ -59,6 +67,13 @@ export function ActivityFeedList({ activities }: ActivityFeedListProps) {
         return messages.profile.activityFeed.listText;
       case ActivityType.FollowUser:
         return messages.profile.activityFeed.followText;
+      case ActivityType.Post:
+        return messages.profile.activityFeed.postText;
+      case ActivityType.Repost:
+        return messages.profile.activityFeed.repostText.replace(
+          '{username}',
+          item.postData?.repostOf?.author.username ?? '',
+        );
       default:
         return '';
     }
@@ -85,6 +100,10 @@ export function ActivityFeedList({ activities }: ActivityFeedListProps) {
         return item.listData?.previewImages?.[0] ? getImageUrl(item.listData.previewImages[0]) : undefined;
       case ActivityType.FollowUser:
         return getImageUrl(item.followData?.profileImageUrl);
+      case ActivityType.Post:
+      case ActivityType.Repost:
+        // Video gonderisinde kapak da images[0] olarak gelir.
+        return getImageUrl(postSubject(item)?.images?.[0]?.url);
       default:
         return undefined;
     }
@@ -106,6 +125,12 @@ export function ActivityFeedList({ activities }: ActivityFeedListProps) {
         // FollowActivityData yalnizca username tasir (gizlilik alani yok).
         openProfileByUsername(item.followData?.username);
         break;
+      case ActivityType.Post:
+      case ActivityType.Repost: {
+        const subject = postSubject(item);
+        if (subject) router.push(`/posts/${subject.id}` as never);
+        break;
+      }
       default:
         break;
     }
@@ -117,6 +142,16 @@ export function ActivityFeedList({ activities }: ActivityFeedListProps) {
     const targetName = getTargetName(item);
     const imageUri = getImage(item);
     const isUserImage = item.type === ActivityType.FollowUser;
+    const subject = postSubject(item);
+    const mediaLabel = !subject
+      ? undefined
+      : subject.video
+        ? messages.profile.activityFeed.postVideo
+        : subject.images?.length
+          ? messages.profile.activityFeed.postImage
+          : subject.poll
+            ? messages.profile.activityFeed.postPoll
+            : undefined;
 
     return (
       <Pressable
@@ -147,6 +182,17 @@ export function ActivityFeedList({ activities }: ActivityFeedListProps) {
             <Text style={[styles.targetName, { color: colors.primary }]} numberOfLines={1}>
               {targetName}
             </Text>
+          ) : null}
+          {subject?.content ? (
+            <PostText
+              body={subject.content}
+              mentions={subject.mentions}
+              numberOfLines={2}
+              linkify={false}
+              style={[styles.postSnippet, { color: colors.textMuted }]}
+            />
+          ) : mediaLabel ? (
+            <Text style={[styles.postSnippet, { color: colors.textMuted }]}>{mediaLabel}</Text>
           ) : null}
           <Text style={[styles.timeText, { color: colors.textMuted }]}>
             {formatTimeAgo(item.occurredAt)}
@@ -218,6 +264,11 @@ const styles = StyleSheet.create({
   targetName: {
     fontSize: FontSize.sm,
     fontWeight: '600',
+    marginTop: 2,
+  },
+  postSnippet: {
+    fontSize: FontSize.sm,
+    lineHeight: 18,
     marginTop: 2,
   },
   timeText: {

@@ -1,11 +1,15 @@
 import { axiosInstance } from './client';
 import type { Activity, ActivityType } from '../models/activity';
 
+/**
+ * Profildeki "Son Aktiviteler". includePosts sunucuda VARSAYILAN KAPALI: 2.5.0 ve onceki
+ * surumler bu listede gonderi satirini cizemiyor. Bu surum cizebildigi icin acikca istiyor.
+ */
 export const getUserActivityFeed = async (
   username: string,
 ): Promise<Activity[]> => {
   const response = await axiosInstance.get<Activity[]>(
-    `/activities/user/${username}`,
+    `/activities/user/${username}?includePosts=true`,
   );
   return response.data;
 };
