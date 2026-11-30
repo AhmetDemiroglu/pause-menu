@@ -4,7 +4,11 @@ namespace GGHub.Application.Interfaces
 {
     public interface IActivityService
     {
-        Task<IEnumerable<ActivityDto>> GetUserActivityFeedAsync(string username, int? currentUserId = null, int limit = 20);
+        /// <summary>
+        /// Profil aktivitesi. includePosts kapaliyken Post/Repost tipi URETMEZ: magazadaki mobil
+        /// surumler bu listede o tipleri cizemiyor. Web ?includePosts=true ile ister.
+        /// </summary>
+        Task<IEnumerable<ActivityDto>> GetUserActivityFeedAsync(string username, int? currentUserId = null, int limit = 20, bool includePosts = false);
 
         /// <summary>
         /// Eski istemci yolu (?type=). Mağazadaki surumler bunu cagiriyor,

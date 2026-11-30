@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Activity, ActivityType } from "@/models/activity/activity.model";
-import { Star, List as ListIcon, UserPlus, ArrowDown } from "lucide-react";
+import { Star, List as ListIcon, UserPlus, ArrowDown, MessageSquare, Repeat2 } from "lucide-react";
 import Link from "next/link";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
@@ -12,6 +12,7 @@ import { getImageUrl } from "@/core/lib/get-image-url";
 import placeholderGame from "@/core/assets/placeholder.png";
 import { useCurrentLocale, useI18n } from "@/core/contexts/locale-context";
 import { buildLocalizedPathname } from "@/i18n/config";
+import { PostText } from "@/core/components/base/post-text";
 
 dayjs.extend(relativeTime);
 
@@ -56,6 +57,10 @@ export default function ActivityFeed({ activities }: ActivityFeedProps) {
                                 <span>
                                     <span className="font-semibold text-foreground">@{activity.followData.username}</span> {t("profile.activityFeed.followText")}
                                 </span>
+                            )}
+                            {activity.type === ActivityType.Post && activity.postData && <span>{t("profile.activityFeed.postText")}</span>}
+                            {activity.type === ActivityType.Repost && activity.postData?.repostOf && (
+                                <span>{t("profile.activityFeed.repostText", { username: activity.postData.repostOf.author.username })}</span>
                             )}
                         </div>
 
@@ -107,6 +112,54 @@ export default function ActivityFeed({ activities }: ActivityFeedProps) {
                                 <UserPlus className="h-4 w-4 text-muted-foreground ml-2" />
                             </Link>
                         )}
+
+                        {(activity.type === ActivityType.Post || activity.type === ActivityType.Repost) &&
+                            activity.postData &&
+                            (() => {
+                                // Repost kartinda gorunen icerik kaynak gonderidir (PostCard ile ayni kural).
+                                const isRepost = activity.type === ActivityType.Repost;
+                                const subject = activity.postData.repostOf ?? activity.postData;
+                                // Video gonderisinde kapak da images[0] olarak gelir.
+                                const thumb = subject.images[0]?.url;
+                                const mediaLabel = subject.video
+                                    ? t("profile.activityFeed.postVideo")
+                                    : subject.images.length > 0
+                                      ? t("profile.activityFeed.postImage")
+                                      : subject.poll
+                                        ? t("profile.activityFeed.postPoll")
+                                        : null;
+                                const Icon = isRepost ? Repeat2 : MessageSquare;
+
+                                return (
+                                    <Link
+                                        href={buildLocalizedPathname(`/posts/${subject.id}`, locale)}
+                                        className="flex items-center gap-4 p-3 rounded-lg border bg-card/50 hover:bg-card hover:border-primary/30 transition-all"
+                                    >
+                                        <div className="shrink-0 h-12 w-12 bg-muted rounded overflow-hidden flex items-center justify-center">
+                                            {thumb ? (
+                                                <img src={getImageUrl(thumb) ?? thumb} className="w-full h-full object-cover" alt="" />
+                                            ) : (
+                                                <Icon className="h-5 w-5 text-muted-foreground" />
+                                            )}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            {subject.content ? (
+                                                <PostText
+                                                    text={subject.content}
+                                                    mentions={subject.mentions}
+                                                    linkify={false}
+                                                    className="text-sm text-foreground/80 line-clamp-2 break-words"
+                                                />
+                                            ) : null}
+                                            {mediaLabel ? (
+                                                <p className={subject.content ? "mt-1 text-xs text-muted-foreground" : "text-sm text-muted-foreground"}>
+                                                    {mediaLabel}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                    </Link>
+                                );
+                            })()}
                     </div>
                 </div>
             ))}

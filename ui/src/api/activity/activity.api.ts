@@ -1,8 +1,12 @@
 import { axiosInstance } from "@core/lib/axios";
 import { Activity, ActivityType } from "@/models/activity/activity.model";
 
+/**
+ * Profildeki "Son Aktiviteler". includePosts sunucuda VARSAYILAN KAPALI: magazadaki mobil
+ * surumler bu listede gonderi kartini cizemiyor. Web cizebildigi icin acikca istiyor.
+ */
 export const getUserActivityFeed = async (username: string): Promise<Activity[]> => {
-    const response = await axiosInstance.get<Activity[]>(`/activities/user/${username}`);
+    const response = await axiosInstance.get<Activity[]>(`/activities/user/${username}?includePosts=true`);
     return response.data;
 };
 /**

@@ -476,6 +476,64 @@ public sealed class UserBlockTests(GamificationFixture fx) : IAsyncLifetime
         // Ucuncu kisinin profil aktivitesindeki "X'i takip etti" karti.
         Assert.DoesNotContain(await Run<IActivityService, IEnumerable<ActivityDto>>(s => s.GetUserActivityFeedAsync(_third.Username, _viewer.Id)), Exposes);
         Assert.Contains(await Run<IActivityService, IEnumerable<ActivityDto>>(s => s.GetUserActivityFeedAsync(_third.Username, null)), a => a.FollowData?.Id == _target.Id);
+
+        // Gonderiler istendiginde de: ucuncu kisinin, engelli tarafin gonderisini repost'u gorunmez, kendi gonderisi gorunur.
+        var withPosts = (await Run<IActivityService, IEnumerable<ActivityDto>>(
+            s => s.GetUserActivityFeedAsync(_third.Username, _viewer.Id, includePosts: true))).ToList();
+        Assert.DoesNotContain(withPosts, Exposes);
+        Assert.Contains(withPosts, a => a.PostData?.Id == openPost.Id);
+    }
+
+    /// <summary>
+    /// Profil aktivitesi gonderileri yalniz istenince katar: magazadaki mobil surumler bu listede
+    /// Post/Repost tipini cizemiyor, varsayilan yanit onlar icin degismemeli.
+    /// </summary>
+    [Fact]
+    public async Task Profile_activity_adds_posts_only_on_request()
+    {
+        var post = await PostAsync(_third.Id);
+        var reply = await PostAsync(_third.Id, "ornek yanit", parentId: post.Id);
+        var source = await PostAsync(_target.Id);
+        var repost = await PostAsync(_third.Id, null, repostOfId: source.Id);
+        await ReviewAsync(_third.Id);
+
+        Task<List<ActivityDto>> Feed(int? viewer, bool includePosts) => Run<IActivityService, List<ActivityDto>>(
+            async s => (await s.GetUserActivityFeedAsync(_third.Username, viewer, includePosts: includePosts)).ToList());
+
+        var legacy = await Feed(_viewer.Id, false);
+        Assert.Contains(legacy, a => a.Type == ActivityType.Review);
+        Assert.DoesNotContain(legacy, a => a.Type is ActivityType.Post or ActivityType.Repost || a.PostData != null);
+
+        foreach (var viewer in new int?[] { _viewer.Id, null, _third.Id })
+        {
+            var feed = await Feed(viewer, true);
+            var postCard = Assert.Single(feed, a => a.PostData?.Id == post.Id);
+            Assert.Equal(ActivityType.Post, postCard.Type);
+            Assert.Equal(_third.Id, postCard.Actor?.Id);
+            var repostCard = Assert.Single(feed, a => a.PostData?.Id == repost.Id);
+            Assert.Equal(ActivityType.Repost, repostCard.Type);
+            Assert.Equal(source.Id, repostCard.PostData!.RepostOf?.Id);
+            Assert.DoesNotContain(feed, a => a.PostData?.Id == reply.Id);
+            Assert.Contains(feed, a => a.Type == ActivityType.Review);
+            Assert.Equal(feed.OrderByDescending(a => a.OccurredAt).Select(a => a.OccurredAt), feed.Select(a => a.OccurredAt));
+        }
+    }
+
+    [Fact]
+    public async Task Profile_activity_respects_post_visibility()
+    {
+        var closed = await MemberAsync(u => u.PostVisibility = PostVisibilitySetting.Followers);
+        var post = await PostAsync(closed.Id);
+
+        Task<List<ActivityDto>> Feed(int? viewer) => Run<IActivityService, List<ActivityDto>>(
+            async s => (await s.GetUserActivityFeedAsync(closed.Username, viewer, includePosts: true)).ToList());
+
+        Assert.DoesNotContain(await Feed(_viewer.Id), a => a.PostData != null);
+        Assert.DoesNotContain(await Feed(null), a => a.PostData != null);
+        Assert.Contains(await Feed(closed.Id), a => a.PostData?.Id == post.Id);
+
+        await FollowRowAsync(_viewer.Id, closed.Id);
+        Assert.Contains(await Feed(_viewer.Id), a => a.PostData?.Id == post.Id);
     }
 
     // ------------------------------------------------------------------ arama, kisi listeleri, liderlik

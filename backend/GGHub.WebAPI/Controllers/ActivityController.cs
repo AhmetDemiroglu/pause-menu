@@ -17,8 +17,12 @@ namespace GGHub.WebAPI.Controllers
             _activityService = activityService;
         }
 
+        /// <summary>
+        /// Profildeki "Son Aktiviteler". ?includePosts=true gonderi ve repost kartlarini da katar.
+        /// Varsayilan kapali: magazadaki mobil surumler bu listede Post/Repost tipini cizemiyor.
+        /// </summary>
         [HttpGet("user/{username}")]
-        public async Task<IActionResult> GetUserActivity(string username)
+        public async Task<IActionResult> GetUserActivity(string username, [FromQuery] bool includePosts = false)
         {
             int? currentUserId = null;
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
@@ -27,7 +31,7 @@ namespace GGHub.WebAPI.Controllers
                 currentUserId = parsedUserId;
             }
 
-            var activities = await _activityService.GetUserActivityFeedAsync(username, currentUserId);
+            var activities = await _activityService.GetUserActivityFeedAsync(username, currentUserId, includePosts: includePosts);
             return Ok(activities);
         }
 

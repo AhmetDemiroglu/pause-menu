@@ -56,7 +56,12 @@ namespace GGHub.Infrastructure.Services
             }
         }
 
-        public async Task<IEnumerable<ActivityDto>> GetUserActivityFeedAsync(string username, int? currentUserId = null, int limit = 20)
+        /// <summary>
+        /// Profildeki "Son Aktiviteler". includePosts BILEREK varsayilan kapali: magazadaki mobil
+        /// surumler (2.5.0 ve oncesi) bu listede Post/Repost tipini tanimiyor ve bos satir ciziyor.
+        /// Gonderi kartini cizebilen istemci ?includePosts=true ile ister.
+        /// </summary>
+        public async Task<IEnumerable<ActivityDto>> GetUserActivityFeedAsync(string username, int? currentUserId = null, int limit = 20, bool includePosts = false)
         {
             // Gorunurluk + engel kontrolu tek kapidan gecer (ProfileContentAccess).
             var user = await ProfileContentAccess.GetViewableUserAsync(_context, username, currentUserId);
@@ -151,10 +156,29 @@ namespace GGHub.Infrastructure.Services
                 })
                 .ToListAsync();
 
-            // 4. MERGE & SORT
+            // 4. POSTS (gonderi + repost; yanitlar haric). Profilin "Gonderiler" sekmesiyle ayni kapi:
+            // WhereVisibleTo gonderi gorunurlugunu, engeli ve repost kaynaginin gizliligini suzer.
+            var posts = new List<ActivityDto>();
+            if (includePosts)
+            {
+                var postIds = await _context.Posts
+                    .AsNoTracking()
+                    .Where(p => p.UserId == user.Id)
+                    .WhereRootLevel()
+                    .WhereVisibleTo(_context, currentUserId)
+                    .OrderByDescending(p => p.CreatedAt)
+                    .Take(limit)
+                    .Select(p => p.Id)
+                    .ToListAsync();
+
+                posts = (await HydratePostCandidatesAsync(postIds, currentUserId)).Values.Select(c => c.Dto).ToList();
+            }
+
+            // 5. MERGE & SORT
             var feed = reviews
                 .Concat(lists)
                 .Concat(follows)
+                .Concat(posts)
                 .OrderByDescending(a => a.OccurredAt)
                 .Take(limit)
                 .ToList();
@@ -962,7 +986,7 @@ namespace GGHub.Infrastructure.Services
         /// MapAsync sayfa basina BIR kez calisir. Anahtar gonderi Id'si, deger kart + etkilesim.
         /// </summary>
         private async Task<Dictionary<int, (ActivityDto Dto, int Engagement)>> HydratePostCandidatesAsync(
-            List<int> postIds, int currentUserId)
+            List<int> postIds, int? currentUserId)
         {
             if (postIds.Count == 0) return new Dictionary<int, (ActivityDto, int)>();
 
