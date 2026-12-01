@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useAuth } from "@core/hooks/use-auth";
-import { setSiteAnalyticsTokenProvider, trackPageLeave, trackPageView } from "@/core/lib/site-analytics";
+import { setSiteAnalyticsTokenProvider, trackEngage, trackPageLeave, trackPageView } from "@/core/lib/site-analytics";
 
 /**
  * Rota degisimini sayfa goruntuleme + ayrilma (sure, kaydirma derinligi) olaylarina cevirir.
@@ -12,7 +12,13 @@ import { setSiteAnalyticsTokenProvider, trackPageLeave, trackPageView } from "@/
  *
  * Kaydirma DOCUMENT uzerinde capture ile dinlenir: uygulama sayfalari window'u degil
  * layout'taki <main class="overflow-y-auto"> kutusunu kaydiriyor; window scroll hic tetiklenmez.
+ *
+ * Ilk gercek girdi (fare, dokunma, klavye) "engage" olayi olarak gider: oturumun insan oldugunun
+ * kaniti. Kaydirma girdi SAYILMAZ: betikle kaydirma da ayni olayi uretir.
  */
+const ENGAGE_EVENTS = ["pointerdown", "pointermove", "touchstart", "keydown", "wheel"] as const;
+const ENGAGE_CHECK_INTERVAL_MS = 5000;
+
 export default function SiteAnalyticsListener() {
     const pathname = usePathname();
     const { accessToken } = useAuth();
@@ -21,6 +27,7 @@ export default function SiteAnalyticsListener() {
     const enteredAt = useRef<number>(0);
     const maxScroll = useRef<number>(0);
     const leaveSent = useRef<boolean>(false);
+    const lastEngageCheck = useRef<number>(0);
 
     useEffect(() => {
         setSiteAnalyticsTokenProvider(() => accessToken);
@@ -73,10 +80,22 @@ export default function SiteAnalyticsListener() {
             }
         };
 
+        // Fare hareketi saniyede onlarca kez gelir: depolamaya en fazla 5 sn'de bir bakilir. Oturum
+        // 30 dk sonra yenilenebildigi icin dinleyici ilk girdiden sonra da kalir.
+        const onInput = (event: Event) => {
+            if (!event.isTrusted || !currentPath.current) return;
+            const now = Date.now();
+            if (now - lastEngageCheck.current < ENGAGE_CHECK_INTERVAL_MS) return;
+            lastEngageCheck.current = now;
+            trackEngage(currentPath.current);
+        };
+
         document.addEventListener("scroll", onScroll, { capture: true, passive: true });
         document.addEventListener("visibilitychange", onVisibility);
         window.addEventListener("pagehide", flush);
+        ENGAGE_EVENTS.forEach((name) => document.addEventListener(name, onInput, { capture: true, passive: true }));
         return () => {
+            ENGAGE_EVENTS.forEach((name) => document.removeEventListener(name, onInput, { capture: true }));
             document.removeEventListener("scroll", onScroll, { capture: true });
             document.removeEventListener("visibilitychange", onVisibility);
             window.removeEventListener("pagehide", flush);

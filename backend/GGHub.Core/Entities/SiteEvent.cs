@@ -19,7 +19,10 @@ namespace GGHub.Core.Entities
     {
         public long Id { get; set; }
 
-        /// <summary>page_view | page_leave | action</summary>
+        /// <summary>
+        /// page_view | page_leave | action | engage. engage: oturumda ilk gercek kullanici girdisi (fare,
+        /// dokunma, klavye). Oturum basina bir kez gelir; raporlarda "bu oturum insan" kanitidir.
+        /// </summary>
         public string EventType { get; set; } = string.Empty;
 
         /// <summary>

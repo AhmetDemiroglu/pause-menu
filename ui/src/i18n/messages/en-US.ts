@@ -913,7 +913,7 @@ export const enUSMessages = {
             behaviorTitle: "Behavior Map",
             behaviorDescription: "Where do users spend time on the site, how long, and what do they do? Admin and bot traffic excluded by default.",
             trafficTitle: "Traffic and Visits",
-            trafficDescription: "Who came, from where, how far they went and where they left. Anonymous visitors included, bots excluded.",
+            trafficDescription: "Who came, from where, how far they went and where they left. Anonymous visitors included, bots excluded. Sessions that only open a page and vanish without any input count as bots.",
 
             pageViews: "Page Views",
             pageViewsNote: "{count} page views",
@@ -1012,6 +1012,7 @@ export const enUSMessages = {
             stepView: "View",
             stepLeave: "Leave",
             stepAction: "Action",
+            stepEngage: "First input",
             pageOf: "Page {page} / {total}",
             prev: "Previous",
             next: "Next",

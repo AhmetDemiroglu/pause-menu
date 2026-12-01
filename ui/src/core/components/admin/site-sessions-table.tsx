@@ -28,6 +28,7 @@ export interface SessionsTableLabels {
     stepView: string;
     stepLeave: string;
     stepAction: string;
+    stepEngage: string;
 }
 
 /**
@@ -180,7 +181,7 @@ function SessionSteps({ sessionId, labels, routeLabel, locale }: { sessionId: st
                         className={`w-2 shrink-0 rounded-full ${step.eventType === "action" ? "h-2 bg-mention" : step.eventType === "page_view" ? "h-2 bg-chart-2" : "h-1.5 bg-muted-foreground/50"}`}
                     />
                     <span className="w-16 shrink-0 text-muted-foreground">
-                        {step.eventType === "page_view" ? labels.stepView : step.eventType === "action" ? labels.stepAction : labels.stepLeave}
+                        {step.eventType === "page_view" ? labels.stepView : step.eventType === "action" ? labels.stepAction : step.eventType === "engage" ? labels.stepEngage : labels.stepLeave}
                     </span>
                     <span className="min-w-0 truncate font-mono">
                         {step.eventType === "action" ? step.actionName : routeLabel(step.route)}

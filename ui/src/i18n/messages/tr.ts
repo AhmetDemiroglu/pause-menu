@@ -914,7 +914,7 @@ export const trMessages = {
             behaviorTitle: "Davranış Haritası",
             behaviorDescription: "Kullanıcılar sitede nerede, ne kadar kalıyor, ne yapıyor? Yönetici ve bot trafiği varsayılan olarak dışarıda.",
             trafficTitle: "Trafik ve Ziyaretler",
-            trafficDescription: "Kim geldi, nereden geldi, ne kadar gezdi, nereden çıktı. Anonim ziyaretçiler dahil, bot trafiği hariç.",
+            trafficDescription: "Kim geldi, nereden geldi, ne kadar gezdi, nereden çıktı. Anonim ziyaretçiler dahil, bot trafiği hariç. Yalnız sayfayı açıp hiçbir girdi yapmadan kaybolan oturumlar bot sayılır.",
 
             pageViews: "Sayfa Görüntüleme",
             pageViewsNote: "{count} sayfa görüntüleme",
@@ -1013,6 +1013,7 @@ export const trMessages = {
             stepView: "Görüntüleme",
             stepLeave: "Ayrılış",
             stepAction: "Etkileşim",
+            stepEngage: "İlk girdi",
             pageOf: "Sayfa {page} / {total}",
             prev: "Önceki",
             next: "Sonraki",

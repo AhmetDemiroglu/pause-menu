@@ -19,6 +19,7 @@ const SESSION_KEY = "pm.sa.sid";
 const LAST_SEEN_KEY = "pm.sa.last";
 const ENTRY_KEY = "pm.sa.entry";
 const VISITOR_KEY = "pm.sa.vid";
+const ENGAGED_KEY = "pm.sa.eng";
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 
 export type SiteActionName =
@@ -213,7 +214,7 @@ export function setSiteAnalyticsTokenProvider(provider: (() => string | null) | 
 }
 
 interface EventPayload {
-    eventType: "page_view" | "page_leave" | "action";
+    eventType: "page_view" | "page_leave" | "action" | "engage";
     route: string;
     pathKey?: string;
     locale?: string;
@@ -265,6 +266,37 @@ export function trackPageLeave(pathname: string, dwellMs: number, scrollDepth: n
         dwellMs: Math.max(0, Math.round(dwellMs)),
         scrollDepth: Math.max(0, Math.min(100, Math.round(scrollDepth))),
     });
+}
+
+/** Suresi dolmamis oturumun kimligi; getSession'dan farki: yeni oturum ACMAZ, son gorulmeyi tazelemez. */
+function peekSessionId(storage: Storage | null): string | null {
+    const sessionId = storage?.getItem(SESSION_KEY) ?? null;
+    const lastSeen = Number(storage?.getItem(LAST_SEEN_KEY) ?? 0);
+    return sessionId && Date.now() - lastSeen < SESSION_TIMEOUT_MS ? sessionId : null;
+}
+
+let engagedSessionId: string | null = null;
+
+/**
+ * INSAN KANITI: oturumda ilk gercek kullanici girdisi (fare, dokunma, klavye). Oturum basina bir kez
+ * gider. Sayfayi acip kapatan tarayici botlari girdi uretmez; raporlar yalniz page_view birakan
+ * oturumu bot sayar (backend SiteAnalyticsService.WhereNotBot). Bu olay olmasa ilk sayfasini okuyan
+ * ziyaretci, sekmeyi gizleyene kadar (page_leave) raporda gorunmezdi.
+ */
+export function trackEngage(pathname: string) {
+    if (typeof window === "undefined" || !isTrackedPath(pathname)) return;
+    const storage = safeStorage();
+    const sessionId = peekSessionId(storage);
+    // Oturum yoksa ya da suresi dolduysa gonderme: yeni oturumu sayfa goruntulemesi acar.
+    if (!sessionId) return;
+    if (engagedSessionId === sessionId || storage?.getItem(ENGAGED_KEY) === sessionId) {
+        engagedSessionId = sessionId;
+        return;
+    }
+    engagedSessionId = sessionId;
+    storage?.setItem(ENGAGED_KEY, sessionId);
+    const { route, pathKey, locale } = normalizeRoute(pathname);
+    send({ eventType: "engage", route, pathKey, locale });
 }
 
 /** Anlamli etkilesim: arama, inceleme, istek listesi... Bulundugu rota otomatik eklenir. */

@@ -199,6 +199,7 @@ export default function TrafficPage() {
                     stepView: t("admin.siteAnalytics.stepView"),
                     stepLeave: t("admin.siteAnalytics.stepLeave"),
                     stepAction: t("admin.siteAnalytics.stepAction"),
+                    stepEngage: t("admin.siteAnalytics.stepEngage"),
                 }}
                 footer={
                     pageCount > 1 ? (

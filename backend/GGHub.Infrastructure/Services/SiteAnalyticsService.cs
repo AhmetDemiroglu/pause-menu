@@ -27,7 +27,7 @@ namespace GGHub.Infrastructure.Services
 
         private static readonly HashSet<string> AllowedEventTypes = new(StringComparer.Ordinal)
         {
-            "page_view", "page_leave", "action"
+            "page_view", "page_leave", "action", "engage"
         };
 
         /// <summary>
@@ -802,11 +802,20 @@ namespace GGHub.Infrastructure.Services
             e => e.VisitorId != null ? e.VisitorId.Value.ToString() : e.VisitorHash;
 
         /// <summary>
-        /// Bot ayiklamasi OTURUM seviyesinde: oturumun tek bir olayi bile bot isaretliyse (UA ya da
-        /// otomasyon) oturumun tamami duser. Olay seviyesinde kalsaydi ayni oturumun yarisi sayilirdi.
+        /// Bot ayiklamasi OTURUM seviyesinde, iki kural birlikte:
+        ///  1. Oturumun tek bir olayi bile bot isaretliyse (UA ya da otomasyon) oturumun tamami duser.
+        ///     Olay seviyesinde kalsaydi ayni oturumun yarisi sayilirdi.
+        ///  2. Oturumda INSAN KANITI yoksa oturum bot sayilir. Kanit: sayfa goruntulemesi disinda bir
+        ///     olay (engage = gercek fare/dokunma/klavye girdisi, page_leave = sekme gizlendi, action)
+        ///     ya da giris yapmis kullanici. Normal Chrome kimligiyle gelen, otomasyon isareti vermeyen
+        ///     tarayici botlari sayfayi acip kapatir: tek bir page_view birakir, baska hicbir sey
+        ///     gondermez. 25 Kas - 1 Ara 2026: 6.977 oturumun 6.493'u boyleydi, UA listesi hicbirini
+        ///     yakalamadi. Kanit oturumun TAMAMINDA aranir, tarih araligiyla sinirlanmaz.
+        /// Ham SQL karsiligi: <see cref="BuildSqlWhere"/> ve <see cref="HumanEvidenceSql"/>.
         /// </summary>
         private IQueryable<SiteEvent> WhereNotBot(IQueryable<SiteEvent> query) =>
-            query.Where(e => !_context.SiteEvents.Any(b => b.SessionId == e.SessionId && b.IsBot));
+            query.Where(e => !_context.SiteEvents.Any(b => b.SessionId == e.SessionId && b.IsBot)
+                && _context.SiteEvents.Any(h => h.SessionId == e.SessionId && (h.EventType != "page_view" || h.UserId != null)));
 
         /// <summary>
         /// Yonetici ayiklamasi. Bir olay yoneticinin sayilir: ayni OTURUMDA, ayni TARAYICIDA (VisitorId)
@@ -833,7 +842,7 @@ namespace GGHub.Infrastructure.Services
                        COUNT(*) FILTER (WHERE e."EventType" = 'action')::int AS "Actions",
                        MAX(e."UserId") AS "UserId",
                        BOOL_OR(e."IsInternal" OR EXISTS ({InternalDeviceSql("e")})) AS "IsInternal",
-                       BOOL_OR(e."IsBot") AS "IsBot",
+                       (BOOL_OR(e."IsBot") OR NOT EXISTS ({HumanEvidenceSql("e")})) AS "IsBot",
                        MAX(e."CountryCode") AS "CountryCode",
                        MAX(e."DeviceType") AS "DeviceType",
                        MAX(e."Browser") AS "Browser",
@@ -881,7 +890,8 @@ namespace GGHub.Infrastructure.Services
 
             // WhereNotBot / WhereNotInternal ile AYNI kurallar (EF tarafi), ham SQL karsiligi.
             if (!filter.IncludeBots)
-                sb.Append($" AND NOT EXISTS (SELECT 1 FROM \"SiteEvents\" b WHERE b.\"SessionId\" = {alias}.\"SessionId\" AND b.\"IsBot\")");
+                sb.Append($" AND NOT EXISTS (SELECT 1 FROM \"SiteEvents\" b WHERE b.\"SessionId\" = {alias}.\"SessionId\" AND b.\"IsBot\")"
+                    + $" AND EXISTS ({HumanEvidenceSql(alias)})");
             if (!filter.IncludeInternal)
                 sb.Append($" AND NOT EXISTS (SELECT 1 FROM \"SiteEvents\" i WHERE i.\"IsInternal\" AND i.\"SessionId\" = {alias}.\"SessionId\")"
                     + $" AND NOT EXISTS ({InternalDeviceSql(alias)})");
@@ -898,6 +908,11 @@ namespace GGHub.Infrastructure.Services
 
             return (sb.ToString(), args.ToArray());
         }
+
+        /// <summary>Oturumda insan kaniti var mi (bkz. <see cref="WhereNotBot"/>, kural 2). Sabit metin, parametre yok.</summary>
+        private static string HumanEvidenceSql(string alias) =>
+            $"SELECT 1 FROM \"SiteEvents\" h WHERE h.\"SessionId\" = {alias}.\"SessionId\""
+            + " AND (h.\"EventType\" <> 'page_view' OR h.\"UserId\" IS NOT NULL)";
 
         /// <summary>Ayni tarayicida (ya da eski olaylarda ayni gunluk hash'te) admin olayi var mi.</summary>
         private static string InternalDeviceSql(string alias) =>
