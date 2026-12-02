@@ -1,11 +1,24 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { GameCardDialog } from "./game-card-dialog";
+import dynamic from "next/dynamic";
 import { COVER_WALL_COLUMNS, coverUrl, coverWallGames, type CoverWallGame } from "./cover-wall.data";
 import "./cover-wall.css";
 
+// Oyun karti yalniz etkilesimli duvarda cizilir: dekoratif duvarin sayfasi (download-app) bu paketi hic indirmez.
+const GameCardDialog = dynamic(() => import("./game-card-dialog").then((mod) => mod.GameCardDialog), { ssr: false });
+
 const PER_COLUMN = coverWallGames.length / COVER_WALL_COLUMNS;
+
+interface CoverWallProps {
+    /** Perde kalkti: duvar belirir ve hizli akarak normal hizina oturur (giris sahnesi). */
+    flowing?: boolean;
+    /**
+     * Yalniz gorsel arka plan (download-app): ilk boyada gorunur ve akar, hidrasyonu beklemez.
+     * Fare/dokunma tepkisi ve oyun karti yok; kapaklar sayfanin betiklerinden sonra iner.
+     */
+    decorative?: boolean;
+}
 
 /**
  * Egik sutunlar halinde kayan oyun kapaklari. Hareket CSS animasyonudur (compositor), kapak basina
@@ -13,13 +26,14 @@ const PER_COLUMN = coverWallGames.length / COVER_WALL_COLUMNS;
  * one cikar; ayrilinca duvar yeniden akar. Tiklayinca oyun karti acilir ve kart acikken duvar durur.
  * Duvar dekoratiftir (aria-hidden): ayni oyunlara Kesfet'ten klavyeyle ulasilir.
  */
-export default function CoverWall({ flowing }: { flowing: boolean }) {
+export default function CoverWall({ flowing = false, decorative = false }: CoverWallProps) {
     const wallRef = useRef<HTMLDivElement>(null);
     const activeRef = useRef<HTMLElement | null>(null);
     const rateRef = useRef({ current: 1, target: 1, frame: 0, ease: 0.14 });
     // Sunucu tek kopya basar: kapaklar HTML okunurken, acilis oynarken inmeye baslar. Dikissiz dongunun
-    // ikinci kopyasi istemcide eklenir (ayni adresler, yeni istek yok).
-    const [copies, setCopies] = useState([0]);
+    // ikinci kopyasi istemcide eklenir (ayni adresler, yeni istek yok). Dekoratif duvar ilk boyada
+    // gorunur; tek kopyayla asagi akan sutunlarin alti hidrasyona kadar bos kalirdi, iki kopya basilir.
+    const [copies, setCopies] = useState(() => (decorative ? [0, 1] : [0]));
     const [selected, setSelected] = useState<CoverWallGame | null>(null);
     const [open, setOpen] = useState(false);
 
@@ -56,7 +70,7 @@ export default function CoverWall({ flowing }: { flowing: boolean }) {
     }, [flowing]);
 
     useEffect(() => {
-        setCopies([0, 1]);
+        setCopies((current) => (current.length === 2 ? current : [0, 1]));
         // Hidrasyondan once inen gorsellerin load olayini React gormez.
         wallRef.current?.querySelectorAll("img").forEach((img) => {
             if (img.complete && img.naturalWidth > 0) img.setAttribute("data-loaded", "true");
@@ -98,19 +112,27 @@ export default function CoverWall({ flowing }: { flowing: boolean }) {
         if (!next) activate(null);
     };
 
+    const pointerHandlers: React.HTMLAttributes<HTMLDivElement> = decorative
+        ? {}
+        : {
+              onPointerOver: (event) => {
+                  if (event.pointerType === "mouse" && !open) activate(slotOf(event.target));
+              },
+              onPointerLeave: () => {
+                  if (!open) activate(null);
+              },
+              onClick: handleClick,
+          };
+
     return (
         <>
             <div
                 ref={wallRef}
                 aria-hidden
                 className="cw-wall"
-                onPointerOver={(event) => {
-                    if (event.pointerType === "mouse" && !open) activate(slotOf(event.target));
-                }}
-                onPointerLeave={() => {
-                    if (!open) activate(null);
-                }}
-                onClick={handleClick}
+                data-on={decorative ? "true" : undefined}
+                data-decorative={decorative ? "true" : undefined}
+                {...pointerHandlers}
                 onLoadCapture={(event) => (event.target as HTMLElement).setAttribute("data-loaded", "true")}
             >
                 {columns.map((column, columnIndex) => (
@@ -129,6 +151,8 @@ export default function CoverWall({ flowing }: { flowing: boolean }) {
                                                 // Telefonda da cizilen ilk 6 sutunun ekrana giren kapaklari beklemeden iner;
                                                 // genis ekran sutunlari ve alt siralar yerlesimden sonra (lazy).
                                                 loading={columnIndex < 6 && row < 7 ? "eager" : "lazy"}
+                                                // Dekoratif duvarda sayfanin isi yonlendirme: piksel ve sayfa betikleri once iner.
+                                                fetchPriority={decorative ? "low" : undefined}
                                                 decoding="async"
                                                 draggable={false}
                                             />
@@ -144,7 +168,7 @@ export default function CoverWall({ flowing }: { flowing: boolean }) {
                     </div>
                 ))}
             </div>
-            <GameCardDialog game={selected} open={open} onOpenChange={handleOpenChange} />
+            {decorative ? null : <GameCardDialog game={selected} open={open} onOpenChange={handleOpenChange} />}
         </>
     );
 }

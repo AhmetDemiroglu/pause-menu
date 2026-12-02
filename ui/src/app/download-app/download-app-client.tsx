@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { preconnect } from "react-dom";
 import { Play } from "lucide-react";
+import CoverWall from "@core/components/other/cover-wall/cover-wall";
 import { APP_STORE_URL, GOOGLE_PLAY_URL } from "@/core/lib/store-links";
 import { AppleLogo, StoreButton } from "@/core/components/other/public/store-buttons";
 import { startVisit, trackDownloadEvent } from "@/core/lib/download-analytics";
@@ -29,7 +31,17 @@ import { BrandScriptLogo } from "@core/components/base/brand-script-logo";
 const AUTO_REDIRECT_MS = 1500;
 const TICK_MS = 500;
 
+/** Kartin arkasi koyulasir, kenarda kapaklar acik kalir; ust ve alt kenar imza ve kart icin kararir. */
+const WALL_VEIL: React.CSSProperties = {
+    background: [
+        "radial-gradient(46% 60% at 50% 50%, rgba(11, 8, 18, 0.86) 0%, rgba(11, 8, 18, 0.55) 55%, rgba(11, 8, 18, 0.24) 100%)",
+        "linear-gradient(to bottom, rgba(11, 8, 18, 0.55), transparent 22%, transparent 74%, rgba(11, 8, 18, 0.75))",
+    ].join(", "),
+};
+
 export default function DownloadAppClient() {
+    // Kapaklarin cogu buradan iner; baglanti HTML okunurken kurulur.
+    preconnect("https://images.igdb.com");
     const [target, setTarget] = useState<string | null>(null);
     const [remainingMs, setRemainingMs] = useState(AUTO_REDIRECT_MS);
     const [cancelled, setCancelled] = useState(false);
@@ -86,12 +98,15 @@ export default function DownloadAppClient() {
     const n = Math.max(Math.ceil(remainingMs / 1000), 0);
 
     return (
-        <main className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-[#110C1A] px-4 py-6 text-white">
-            {/* Brand glows */}
-            <div aria-hidden className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-orange-500/20 blur-3xl" />
-            <div aria-hidden className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-violet-600/25 blur-3xl" />
+        <main className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-[#0b0812] px-4 py-6 text-white">
+            {/* Giris ekranindaki kayan kapak duvari, yalniz gorsel: hover ve oyun karti yok. */}
+            <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
+                <CoverWall decorative />
+                <div className="absolute inset-0" style={WALL_VEIL} />
+            </div>
 
-            <div className="relative z-10 w-full max-w-sm rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-center shadow-2xl backdrop-blur sm:p-8">
+            {/* Yuzey giris kartinin cami: kayan kapaklarin ustunde soluk satirlar da okunur. */}
+            <div className="relative z-10 w-full max-w-sm rounded-3xl border border-white/10 bg-[rgba(17,12,27,0.86)] p-6 text-center shadow-2xl backdrop-blur-[22px] backdrop-saturate-125 sm:p-8">
                 <h1 className="flex justify-center">
                     <BrandScriptLogo tone="dark" priority className="h-20 sm:h-24" />
                 </h1>

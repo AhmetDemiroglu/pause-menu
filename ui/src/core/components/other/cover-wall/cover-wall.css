@@ -19,6 +19,16 @@
 .cw-wall[data-on] {
     opacity: 1;
 }
+/* Dekoratif duvar (download-app): betik beklemeden ilk boyada belirir, fareyi ve dokunmayi gecirir. */
+.cw-wall[data-decorative] {
+    pointer-events: none;
+    animation: cw-in 0.9s ease both;
+}
+@keyframes cw-in {
+    from {
+        opacity: 0;
+    }
+}
 
 .cw-col {
     position: relative;
@@ -159,7 +169,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .cw-track {
+    .cw-track,
+    .cw-wall[data-decorative] {
         animation: none;
     }
     .cw-wall,
