@@ -1057,6 +1057,7 @@ namespace GGHub.Infrastructure.Persistence
                 entity.Property(e => e.Language).HasMaxLength(5);
                 entity.Property(e => e.CountdownStyle).HasMaxLength(20).IsRequired();
                 entity.Property(e => e.CountdownAccent).HasMaxLength(20).IsRequired();
+                entity.Property(e => e.UnconfirmedRelease).HasMaxLength(10);
 
                 entity.HasOne(e => e.Owner)
                     .WithMany()

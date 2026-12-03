@@ -2286,6 +2286,9 @@ namespace GGHub.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<bool>("CountdownHidden")
+                        .HasColumnType("boolean");
+
                     b.Property<double>("CountdownRotation")
                         .HasColumnType("double precision");
 
@@ -2370,6 +2373,10 @@ namespace GGHub.Infrastructure.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
+
+                    b.Property<string>("UnconfirmedRelease")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

@@ -113,10 +113,13 @@ public sealed class StoryTests(GamificationFixture fx) : IAsyncLifetime
 
     // ------------------------------------------------------------------ tarih kurali
 
+    /// <summary>Birim testlerinin "simdi"si: 2027-03-10 ve 2027-12-31 ilerde kalir.</summary>
+    private static readonly DateTime Now = new(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+
     [Fact]
     public void Target_IsMidnightInTurkey()
     {
-        var target = StoryRelease.TargetUtc("2027-03-10", null, null);
+        var target = StoryRelease.TargetUtc("2027-03-10", null, null, null, Now);
         Assert.Equal(new DateTime(2027, 3, 9, 21, 0, 0, DateTimeKind.Utc), target);
         Assert.Equal(DateTimeKind.Utc, target!.Value.Kind);
     }
@@ -124,7 +127,7 @@ public sealed class StoryTests(GamificationFixture fx) : IAsyncLifetime
     [Fact]
     public void Target_UsesReleaseTimeWhenGiven()
     {
-        var target = StoryRelease.TargetUtc("2027-03-10", null, new TimeOnly(19, 30));
+        var target = StoryRelease.TargetUtc("2027-03-10", null, null, new TimeOnly(19, 30), Now);
         Assert.Equal(new DateTime(2027, 3, 10, 16, 30, 0, DateTimeKind.Utc), target);
     }
 
@@ -132,8 +135,8 @@ public sealed class StoryTests(GamificationFixture fx) : IAsyncLifetime
     public void SystemDate_WinsOverManualDate()
     {
         var manual = new DateOnly(2027, 1, 1);
-        Assert.Equal(new DateOnly(2027, 3, 10), StoryRelease.EffectiveDate("2027-03-10", manual));
-        Assert.True(StoryRelease.UsesSystemDate("2027-03-10"));
+        Assert.Equal(new DateOnly(2027, 3, 10), StoryRelease.EffectiveDate("2027-03-10", null, manual, Now));
+        Assert.True(StoryRelease.UsesSystemDate("2027-03-10", null, Now));
     }
 
     [Theory]
@@ -145,9 +148,63 @@ public sealed class StoryTests(GamificationFixture fx) : IAsyncLifetime
     public void ManualDate_IsUsedWhenSystemDateIsMissingOrPartial(string? released)
     {
         var manual = new DateOnly(2027, 1, 1);
-        Assert.Equal(manual, StoryRelease.EffectiveDate(released, manual));
-        Assert.False(StoryRelease.UsesSystemDate(released));
-        Assert.Null(StoryRelease.TargetUtc(released, null, null));
+        Assert.Equal(manual, StoryRelease.EffectiveDate(released, null, manual, Now));
+        Assert.False(StoryRelease.UsesSystemDate(released, null, Now));
+        Assert.Null(StoryRelease.TargetUtc(released, null, null, null, Now));
+    }
+
+    [Fact]
+    public void YearEndPlaceholder_IsNotACountdownTarget()
+    {
+        // IGDB "2027" duyurusunu 31 Aralik 2027 diye veriyor: sayac bir yil sayardi.
+        Assert.True(StoryRelease.IsTentative("2027-12-31", null, Now));
+        Assert.Null(StoryRelease.TargetUtc("2027-12-31", null, null, null, Now));
+        Assert.Equal(2027, StoryRelease.TentativeYear("2027-12-31", null, Now));
+        Assert.False(StoryRelease.UsesSystemDate("2027-12-31", null, Now));
+
+        // Admin'in bildigi gun one gecer.
+        var manual = new DateOnly(2027, 6, 5);
+        Assert.Equal(manual, StoryRelease.EffectiveDate("2027-12-31", null, manual, Now));
+
+        // Kesin tarih yer tutucu sayilmaz.
+        Assert.False(StoryRelease.IsTentative("2027-03-10", null, Now));
+        Assert.Null(StoryRelease.TentativeYear("2027-03-10", null, Now));
+    }
+
+    [Fact]
+    public void UnconfirmedMark_HoldsOnlyWhileCatalogDateIsUnchanged()
+    {
+        Assert.True(StoryRelease.IsTentative("2027-03-31", "2027-03-31", Now));
+        Assert.Null(StoryRelease.TargetUtc("2027-03-31", "2027-03-31", null, null, Now));
+        Assert.Equal(2027, StoryRelease.TentativeYear("2027-03-31", "2027-03-31", Now));
+
+        // Katalog gercek gunu yazdi: isaret tutmaz, sayac yeni tarihle baslar.
+        Assert.False(StoryRelease.IsTentative("2027-04-20", "2027-03-31", Now));
+        Assert.Equal(new DateTime(2027, 4, 19, 21, 0, 0, DateTimeKind.Utc), StoryRelease.TargetUtc("2027-04-20", "2027-03-31", null, null, Now));
+    }
+
+    [Fact]
+    public void TentativeDate_EndsTheSameDayTheSiteCallsTheGameReleased()
+    {
+        var story = new Story
+        {
+            Kind = StoryKind.Countdown,
+            Status = StoryStatus.Published,
+            MediaUrl = "x",
+            PublishedAt = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+        };
+
+        // 30 Aralik (Turkiye): tarih bekleniyor, hikaye durur, site de "cikmadi" der.
+        var before = new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc);
+        Assert.True(StoryRelease.IsTentative("2026-12-31", null, before));
+        Assert.True(StoryRelease.IsActive(story, "2026-12-31", before));
+        Assert.True(GameRelease.IsUnreleased("2026-12-31", null, before));
+
+        // 31 Aralik 00:00 Turkiye: site "cikti" der, hikaye de kalkar.
+        var on = new DateTime(2026, 12, 30, 21, 0, 0, DateTimeKind.Utc);
+        Assert.False(GameRelease.IsUnreleased("2026-12-31", null, on));
+        Assert.False(StoryRelease.IsTentative("2026-12-31", null, on));
+        Assert.False(StoryRelease.IsActive(story, "2026-12-31", on));
     }
 
     [Fact]
@@ -190,7 +247,10 @@ public sealed class StoryTests(GamificationFixture fx) : IAsyncLifetime
 
         Assert.True(StoryRelease.IsActive(story, "2027-03-10", target.AddSeconds(-1)));
         Assert.False(StoryRelease.IsActive(story, "2027-03-10", target));
-        Assert.False(StoryRelease.IsActive(story, null, target.AddDays(-30)));
+
+        // Kesin tarih yok: hikaye "tarih bekleniyor" haliyle durur.
+        Assert.True(StoryRelease.IsActive(story, null, target.AddDays(-30)));
+        Assert.True(StoryRelease.IsActive(story, "2027-12-31", target));
 
         story.KeepAfterReleaseHours = 24;
         Assert.True(StoryRelease.IsActive(story, "2027-03-10", target.AddHours(23)));
@@ -292,7 +352,7 @@ public sealed class StoryTests(GamificationFixture fx) : IAsyncLifetime
         var item = Assert.Single(ring.Items);
         Assert.Equal("countdown", item.Kind);
         Assert.Equal("image", item.MediaType);
-        Assert.Equal(StoryRelease.TargetUtc(sooner.Released, null, null), item.Countdown!.TargetUtc);
+        Assert.Equal(StoryRelease.TargetUtc(sooner.Released, null, null, null, DateTime.UtcNow), item.Countdown!.TargetUtc);
         Assert.Equal("game", item.Link!.Kind);
         Assert.Equal($"/games/{sooner.Slug}", item.Link.Url);
     }
@@ -311,7 +371,7 @@ public sealed class StoryTests(GamificationFixture fx) : IAsyncLifetime
             await db.Games.Where(g => g.Id == game.Id).ExecuteUpdateAsync(g => g.SetProperty(x => x.Released, TurkeyDate(25)));
         }
         var moved = Assert.Single((await FeedAsync()).Rings).Items[0].Countdown!.TargetUtc;
-        Assert.Equal(StoryRelease.TargetUtc(TurkeyDate(25), null, null), moved);
+        Assert.Equal(StoryRelease.TargetUtc(TurkeyDate(25), null, null, null, DateTime.UtcNow), moved);
 
         // Oyun cikti: geri sayim kendiliginden kalkar ve arsive duser.
         await using (var db = fx.CreateContext())
@@ -333,25 +393,115 @@ public sealed class StoryTests(GamificationFixture fx) : IAsyncLifetime
         var dto = CountdownDto(game.Id);
 
         var story = await Run(s => s.CreateAsync(_admin.Id, dto));
-        await Assert.ThrowsAsync<ArgumentException>(() => Run(s => s.PublishAsync(story.Id, new StoryPublishDto())));
+
+        // Tarihsiz oyun da yayinlanir: sayac yerine "tarih bekleniyor" plakasi gider.
+        var waiting = await Run(s => s.PublishAsync(story.Id, new StoryPublishDto()));
+        Assert.Equal("live", waiting.State);
+        Assert.True(waiting.DatePending);
+        Assert.Null(waiting.TargetUtc);
+        var ring = Assert.Single((await FeedAsync()).Rings);
+        Assert.Null(ring.Items[0].Countdown);
+        Assert.NotNull(ring.Items[0].CountdownPending);
+        Assert.Null(ring.Items[0].CountdownPending!.Year);
+        Assert.Null(ring.TargetUtc);
+        Assert.Null(ring.ReleaseYear);
 
         dto.ManualReleaseDate = TurkeyDate(12);
         dto.ReleaseTime = "19:00";
         var saved = await Run(s => s.UpdateAsync(story.Id, dto));
         Assert.False(saved.UsesSystemDate);
+        Assert.False(saved.DatePending);
         Assert.Equal("19:00", saved.ReleaseTime);
 
-        await Run(s => s.PublishAsync(story.Id, new StoryPublishDto()));
-        var manualTarget = Assert.Single((await FeedAsync()).Rings).Items[0].Countdown!.TargetUtc;
-        Assert.Equal(StoryRelease.TargetUtc(null, DateOnly.Parse(TurkeyDate(12)), new TimeOnly(19, 0)), manualTarget);
+        var manualItem = Assert.Single((await FeedAsync()).Rings).Items[0];
+        Assert.Null(manualItem.CountdownPending);
+        Assert.Equal(StoryRelease.TargetUtc(null, null, DateOnly.Parse(TurkeyDate(12)), new TimeOnly(19, 0), DateTime.UtcNow), manualItem.Countdown!.TargetUtc);
 
         await using (var db = fx.CreateContext())
         {
             await db.Games.Where(g => g.Id == game.Id).ExecuteUpdateAsync(g => g.SetProperty(x => x.Released, TurkeyDate(30)));
         }
         var systemTarget = Assert.Single((await FeedAsync()).Rings).Items[0].Countdown!.TargetUtc;
-        Assert.Equal(StoryRelease.TargetUtc(TurkeyDate(30), null, new TimeOnly(19, 0)), systemTarget);
+        Assert.Equal(StoryRelease.TargetUtc(TurkeyDate(30), null, null, new TimeOnly(19, 0), DateTime.UtcNow), systemTarget);
         Assert.True((await Run(s => s.GetAsync(story.Id))).UsesSystemDate);
+    }
+
+    [Fact]
+    public async Task Countdown_WaitsOnYearOnlyDateThenStartsWhenCatalogHasTheDay()
+    {
+        await EveryoneAsync();
+        var year = DateTime.UtcNow.Year + 1;
+        var game = await GameAsync($"{year}-12-31");
+        var story = await Run(s => s.CreateAsync(_admin.Id, CountdownDto(game.Id)));
+        var published = await Run(s => s.PublishAsync(story.Id, new StoryPublishDto()));
+        Assert.True(published.DatePending);
+        Assert.Equal(year, published.TentativeYear);
+
+        var ring = Assert.Single((await FeedAsync()).Rings);
+        Assert.Null(ring.Items[0].Countdown);
+        Assert.Equal(year, ring.Items[0].CountdownPending!.Year);
+        Assert.Null(ring.TargetUtc);
+        Assert.Equal(year, ring.ReleaseYear);
+
+        // Katalog gunu yazdi: hikayeye dokunulmadan sayac baslar.
+        await using (var db = fx.CreateContext())
+        {
+            await db.Games.Where(g => g.Id == game.Id).ExecuteUpdateAsync(g => g.SetProperty(x => x.Released, TurkeyDate(40)));
+        }
+        ring = Assert.Single((await FeedAsync()).Rings);
+        Assert.Null(ring.Items[0].CountdownPending);
+        Assert.Equal(StoryRelease.TargetUtc(TurkeyDate(40), null, null, null, DateTime.UtcNow), ring.Items[0].Countdown!.TargetUtc);
+        Assert.Equal(ring.Items[0].Countdown!.TargetUtc, ring.TargetUtc);
+        Assert.Null(ring.ReleaseYear);
+    }
+
+    [Fact]
+    public async Task Countdown_UnconfirmedMarkWaitsUntilCatalogDateChanges()
+    {
+        await EveryoneAsync();
+        var game = await GameAsync(TurkeyDate(20));
+        var dto = CountdownDto(game.Id);
+        dto.UnconfirmedRelease = TurkeyDate(20);
+        var story = await Run(s => s.CreateAsync(_admin.Id, dto));
+        await Run(s => s.PublishAsync(story.Id, new StoryPublishDto()));
+
+        var item = Assert.Single((await FeedAsync()).Rings).Items[0];
+        Assert.Null(item.Countdown);
+        Assert.NotNull(item.CountdownPending);
+        Assert.Equal(TurkeyDate(20), (await Run(s => s.GetAsync(story.Id))).UnconfirmedRelease);
+
+        await using (var db = fx.CreateContext())
+        {
+            await db.Games.Where(g => g.Id == game.Id).ExecuteUpdateAsync(g => g.SetProperty(x => x.Released, TurkeyDate(50)));
+        }
+        item = Assert.Single((await FeedAsync()).Rings).Items[0];
+        Assert.Null(item.CountdownPending);
+        Assert.Equal(StoryRelease.TargetUtc(TurkeyDate(50), null, null, null, DateTime.UtcNow), item.Countdown!.TargetUtc);
+    }
+
+    [Fact]
+    public async Task Countdown_HiddenSendsNoCounterButStillLeavesAtRelease()
+    {
+        await EveryoneAsync();
+        var game = await GameAsync(TurkeyDate(15));
+        var dto = CountdownDto(game.Id);
+        dto.CountdownHidden = true;
+        var story = await Run(s => s.CreateAsync(_admin.Id, dto));
+        await Run(s => s.PublishAsync(story.Id, new StoryPublishDto()));
+
+        var ring = Assert.Single((await FeedAsync()).Rings);
+        Assert.Null(ring.Items[0].Countdown);
+        Assert.Null(ring.Items[0].CountdownPending);
+        Assert.Null(ring.TargetUtc);
+        Assert.Null(ring.ReleaseYear);
+        Assert.True((await Run(s => s.GetAsync(story.Id))).CountdownHidden);
+
+        await using (var db = fx.CreateContext())
+        {
+            await db.Games.Where(g => g.Id == game.Id).ExecuteUpdateAsync(g => g.SetProperty(x => x.Released, TurkeyDate(-1)));
+        }
+        Assert.Empty((await FeedAsync()).Rings);
+        Assert.Equal("released", (await Run(s => s.GetAsync(story.Id))).ArchiveReason);
     }
 
     [Fact]

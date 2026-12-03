@@ -90,6 +90,19 @@ namespace GGHub.Core.Entities
         public string CountdownAccent { get; set; } = "pink";
         public bool CountdownShowLabel { get; set; } = true;
 
+        /// <summary>
+        /// Admin sayaci kapatti: hikaye oyunla birlikte durur, sayac hic cizilmez. Yayin omru
+        /// degismez (kesin tarih varsa cikista kalkar, yoksa durur).
+        /// </summary>
+        public bool CountdownHidden { get; set; }
+
+        /// <summary>
+        /// Admin, oyunun o anki sistem tarihini ("yyyy-MM-dd") kesin saymadi. Katalog tarihi
+        /// degistirince isaret kendiliginden gecersiz olur ve sayac yeni tarihle baslar
+        /// (StoryRelease.IsTentative).
+        /// </summary>
+        public string? UnconfirmedRelease { get; set; }
+
         // ------------------------------------------------------------ medya
 
         /// <summary>Basilmis 9:16 gorsel (arka plan + yazilar). Taslakta bos olabilir.</summary>

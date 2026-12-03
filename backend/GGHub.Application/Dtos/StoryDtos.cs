@@ -33,8 +33,14 @@ namespace GGHub.Application.Dtos
         /// <summary>Bos ise istemci marka logosunu cizer.</summary>
         public string? ImageUrl { get; set; }
 
-        /// <summary>Dairenin en yakin geri sayim hedefi (rozet icin). Yoksa null.</summary>
+        /// <summary>Dairenin en yakin geri sayim hedefi (rozet icin). Yalniz gorunen sayaclardan. Yoksa null.</summary>
         public DateTime? TargetUtc { get; set; }
+
+        /// <summary>
+        /// Kesin tarih yokken bilinen cikis yili (rozette "2027"). TargetUtc doluysa null.
+        /// Eski istemciler bu alani tanimaz, rozetsiz cizer.
+        /// </summary>
+        public int? ReleaseYear { get; set; }
 
         public List<StoryItemDto> Items { get; set; } = new();
     }
@@ -53,14 +59,22 @@ namespace GGHub.Application.Dtos
         public int DurationSeconds { get; set; }
         public DateTime PublishedAt { get; set; }
 
+        /// <summary>Canli sayac. YALNIZ kesin hedef varken dolu: eski istemciler hedefi dogrudan cozer.</summary>
         public StoryCountdownDto? Countdown { get; set; }
+
+        /// <summary>
+        /// Kesin tarih yokken sayacin yeri: istemci "tarih bekleniyor" plakasini cizer. Countdown ile
+        /// ikisi birden dolu olmaz. Eski istemciler (mobil 2.5.0) bu alani tanimaz, sayacsiz cizer;
+        /// hedefsiz bir Countdown gonderilseydi "CIKTI" yazarlardi.
+        /// </summary>
+        public StoryPendingCountdownDto? CountdownPending { get; set; }
+
         public StoryLinkDto? Link { get; set; }
     }
 
-    public class StoryCountdownDto
+    /// <summary>Sayacin sahnedeki yeri ve gorunumu. Canli sayac ve "tarih bekleniyor" plakasi ayni yere cizilir.</summary>
+    public class StoryCountdownLayoutDto
     {
-        public DateTime TargetUtc { get; set; }
-
         /// <summary>Merkez noktasi, 9:16 sahneye gore 0..1.</summary>
         public double X { get; set; }
         public double Y { get; set; }
@@ -72,6 +86,17 @@ namespace GGHub.Application.Dtos
         public string Accent { get; set; } = "pink";
         public bool ShowLabel { get; set; }
         public string? GameName { get; set; }
+    }
+
+    public class StoryCountdownDto : StoryCountdownLayoutDto
+    {
+        public DateTime TargetUtc { get; set; }
+    }
+
+    public class StoryPendingCountdownDto : StoryCountdownLayoutDto
+    {
+        /// <summary>Yalniz yil biliniyorsa o yil. Hic bilgi yoksa null.</summary>
+        public int? Year { get; set; }
     }
 
     public class StoryLinkDto
@@ -127,9 +152,22 @@ namespace GGHub.Application.Dtos
         /// <summary>"HH:mm", Turkiye saati.</summary>
         public string? ReleaseTime { get; set; }
 
-        /// <summary>true: tarih katalogdan geliyor ve kendiliginden guncellenir.</summary>
+        /// <summary>true: kesin tarih katalogdan geliyor ve kendiliginden guncellenir.</summary>
         public bool UsesSystemDate { get; set; }
+
+        /// <summary>Kesin hedef. Tarih beklenirken null.</summary>
         public DateTime? TargetUtc { get; set; }
+
+        /// <summary>Geri sayimda kesin tarih yok: sayac "tarih bekleniyor" der, hikaye durur.</summary>
+        public bool DatePending { get; set; }
+
+        /// <summary>Sistem tarihi kesin degilse yili (yalniz yil duyurusu ya da admin isareti).</summary>
+        public int? TentativeYear { get; set; }
+
+        public bool CountdownHidden { get; set; }
+
+        /// <summary>Admin'in "kesin degil" dedigi sistem tarihi. Katalog degistirince gecersiz kalir.</summary>
+        public string? UnconfirmedRelease { get; set; }
         public int KeepAfterReleaseHours { get; set; }
 
         public double CountdownX { get; set; }
@@ -187,6 +225,10 @@ namespace GGHub.Application.Dtos
         public string CountdownStyle { get; set; } = "glass";
         public string CountdownAccent { get; set; } = "pink";
         public bool CountdownShowLabel { get; set; } = true;
+        public bool CountdownHidden { get; set; }
+
+        /// <summary>"yyyy-MM-dd": oyunun su anki sistem tarihi kesin degil. Bos ise isaret yok.</summary>
+        public string? UnconfirmedRelease { get; set; }
 
         public string? LinkUrl { get; set; }
         public string? LinkLabel { get; set; }

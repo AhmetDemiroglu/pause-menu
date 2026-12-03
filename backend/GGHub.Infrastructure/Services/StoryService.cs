@@ -83,6 +83,9 @@ namespace GGHub.Infrastructure.Services
                 {
                     var rows = g.OrderBy(r => r.Story.PublishedAt).ToList();
                     var newest = rows[^1];
+                    var items = rows.Select(r => ToItem(r, now)).ToList();
+                    // Rozet yalniz gorunen canli sayaclardan: gizli ya da kesin olmayan tarih "23 gun" yazdirmaz.
+                    var target = items.Where(i => i.Countdown != null).Select(i => (DateTime?)i.Countdown!.TargetUtc).Min();
                     return new StoryRingDto
                     {
                         Id = $"game-{g.Key}",
@@ -92,8 +95,9 @@ namespace GGHub.Infrastructure.Services
                             ?? newest.Game.BackgroundImage
                             ?? newest.Game.CoverImage
                             ?? newest.Story.MediaUrl,
-                        TargetUtc = rows.Select(r => StoryRelease.TargetUtc(r.Story, r.Game!.Released)).Min(),
-                        Items = rows.Select(r => ToItem(r, now)).ToList(),
+                        TargetUtc = target,
+                        ReleaseYear = target == null ? items.Select(i => i.CountdownPending?.Year).Where(y => y != null).Min() : null,
+                        Items = items,
                     };
                 })
                 .ToList();
@@ -189,23 +193,36 @@ namespace GGHub.Infrastructure.Services
                 Link = BuildLink(story, row.Game),
             };
 
-            if (story.Kind == StoryKind.Countdown && StoryRelease.TargetUtc(story, row.Game?.Released) is { } target)
+            if (story.Kind != StoryKind.Countdown || story.CountdownHidden) return item;
+
+            var released = row.Game?.Released;
+            if (StoryRelease.TargetUtc(story, released, now) is { } target)
             {
-                item.Countdown = new StoryCountdownDto
+                item.Countdown = Layout(new StoryCountdownDto { TargetUtc = target }, story, row.Game);
+            }
+            else
+            {
+                // Hedefsiz Countdown GONDERILMEZ: mobil 2.5.0 hedefi cozemeyince "CIKTI" yazar.
+                item.CountdownPending = Layout(new StoryPendingCountdownDto
                 {
-                    TargetUtc = target,
-                    X = story.CountdownX,
-                    Y = story.CountdownY,
-                    Scale = story.CountdownScale,
-                    Rotation = story.CountdownRotation,
-                    Style = story.CountdownStyle,
-                    Accent = story.CountdownAccent,
-                    ShowLabel = story.CountdownShowLabel,
-                    GameName = row.Game?.Name,
-                };
+                    Year = StoryRelease.TentativeYear(released, story.UnconfirmedRelease, now),
+                }, story, row.Game);
             }
 
             return item;
+        }
+
+        private static T Layout<T>(T dto, Story story, StoryGameDto? game) where T : StoryCountdownLayoutDto
+        {
+            dto.X = story.CountdownX;
+            dto.Y = story.CountdownY;
+            dto.Scale = story.CountdownScale;
+            dto.Rotation = story.CountdownRotation;
+            dto.Style = story.CountdownStyle;
+            dto.Accent = story.CountdownAccent;
+            dto.ShowLabel = story.CountdownShowLabel;
+            dto.GameName = game?.Name;
+            return dto;
         }
 
         private static StoryLinkDto? BuildLink(Story story, StoryGameDto? game)
@@ -260,6 +277,8 @@ namespace GGHub.Infrastructure.Services
                         CountdownStyle = s.CountdownStyle,
                         CountdownAccent = s.CountdownAccent,
                         CountdownShowLabel = s.CountdownShowLabel,
+                        CountdownHidden = s.CountdownHidden,
+                        UnconfirmedRelease = s.UnconfirmedRelease,
                         MediaUrl = s.MediaUrl,
                         BackgroundUrl = s.BackgroundUrl,
                         RingImageUrl = s.RingImageUrl,
@@ -375,7 +394,7 @@ namespace GGHub.Infrastructure.Services
         {
             var story = row.Story;
             var released = row.Game?.Released;
-            var target = StoryRelease.TargetUtc(story, released);
+            var target = StoryRelease.TargetUtc(story, released, now);
 
             string state;
             string? reason = null;
@@ -402,8 +421,12 @@ namespace GGHub.Infrastructure.Services
                 Game = row.Game,
                 ManualReleaseDate = story.ManualReleaseDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 ReleaseTime = story.ReleaseTime?.ToString("HH:mm", CultureInfo.InvariantCulture),
-                UsesSystemDate = story.Kind == StoryKind.Countdown && StoryRelease.UsesSystemDate(released),
+                UsesSystemDate = story.Kind == StoryKind.Countdown && StoryRelease.UsesSystemDate(released, story.UnconfirmedRelease, now),
                 TargetUtc = target,
+                DatePending = story.Kind == StoryKind.Countdown && target == null,
+                TentativeYear = story.Kind == StoryKind.Countdown ? StoryRelease.TentativeYear(released, story.UnconfirmedRelease, now) : null,
+                CountdownHidden = story.CountdownHidden,
+                UnconfirmedRelease = story.UnconfirmedRelease,
                 KeepAfterReleaseHours = story.KeepAfterReleaseHours,
                 CountdownX = story.CountdownX,
                 CountdownY = story.CountdownY,
@@ -479,9 +502,9 @@ namespace GGHub.Infrastructure.Services
 
             if (story.Kind == StoryKind.Countdown)
             {
-                var target = StoryRelease.TargetUtc(story, story.Game?.Released)
-                    ?? throw new ArgumentException(AppText.Get("story.dateRequired"));
-                if (target.AddHours(story.KeepAfterReleaseHours) <= publishAt)
+                // Kesin tarih yoksa da yayinlanir: hikaye "tarih bekleniyor" haliyle durur.
+                if (StoryRelease.TargetUtc(story, story.Game?.Released, now) is { } target
+                    && target.AddHours(story.KeepAfterReleaseHours) <= publishAt)
                     throw new ArgumentException(AppText.Get("story.alreadyReleased"));
                 story.ExpiresAt = null;
             }
@@ -548,6 +571,8 @@ namespace GGHub.Infrastructure.Services
                 story.ReleaseTime = ParseTime(dto.ReleaseTime);
                 story.KeepAfterReleaseHours = Math.Clamp(dto.KeepAfterReleaseHours, 0, MaxKeepHours);
                 story.LinkToGame = dto.LinkToGame;
+                story.CountdownHidden = dto.CountdownHidden;
+                story.UnconfirmedRelease = ParseDate(dto.UnconfirmedRelease)?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             }
             else
             {
@@ -556,6 +581,8 @@ namespace GGHub.Infrastructure.Services
                 story.ReleaseTime = null;
                 story.KeepAfterReleaseHours = 0;
                 story.LinkToGame = false;
+                story.CountdownHidden = false;
+                story.UnconfirmedRelease = null;
             }
 
             if (dto.DurationSeconds < MinDuration || dto.DurationSeconds > MaxDuration)
