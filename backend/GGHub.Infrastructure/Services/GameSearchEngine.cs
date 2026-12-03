@@ -18,7 +18,7 @@ namespace GGHub.Infrastructure.Services
     ///   1) Kelime basi: sorgunun HER kelimesi adda, kisaltmada ya da rakam karsiliginda bir
     ///      kelimenin basi. Sira ve aradaki kelimeler onemsiz: "marvels man" -> Marvel's Iron Man.
     ///   2) Adin icinde harf dizisi: "craft" -> Minecraft.
-    ///   3) Bir kelime tutmasa da olur: "marvls spider man", "spider man" -> "Spiderman".
+    ///   3) Bir kelime tutmasa da olur: "marvls spider man", "marvels ironman".
     ///   4) Yazim hatasi (pg_trgm): "witcer" -> Witcher.
     /// Ust kademe her zaman alttakinin onundedir; kademe icinde GameSearch.Score siralar.
     /// </summary>
@@ -27,10 +27,10 @@ namespace GGHub.Infrastructure.Services
         /// <summary>Siralanan aday havuzu. Tum uclar ayni havuzu kullanir ki ilk sonuclar ayni olsun.</summary>
         public const int PoolSize = 200;
 
-        private const int ThinCount = 5;
+        private const int RelaxedPerCombination = 20;
 
-        // SearchText yalniz [a-z0-9 |] icerir; bu desen hicbir satirla eslesmez (bos yuva).
-        private const string NeverMatches = "\u0001";
+        // Gevsek kademe en fazla bu kadar kelimelik sorguda calisir (kelime basina bir sorgu atar).
+        private const int RelaxedMaxTokens = 5;
 
         public sealed class Result
         {
@@ -110,7 +110,11 @@ namespace GGHub.Infrastructure.Services
 
             var ranked = Sort(candidates, parsed);
 
-            if (ranked.Count < ThinCount && parsed.Tokens.Count >= 2)
+            // Iki kelimelik sorguda yalniz hic sonuc yoksa: "elden ring" Elden Ring'i bulduysa altina
+            // adinda "ring" gecen her oyunu dizmek gurultu olur. Uc+ kelimede "biri haric hepsi"
+            // yeterince dar; az sonuc varken calisir.
+            var relaxedWhen = parsed.Tokens.Count == 2 ? 1 : 3;
+            if (ranked.Count < relaxedWhen && parsed.Tokens.Count is >= 2 and <= RelaxedMaxTokens)
             {
                 var relaxed = await RelaxedCandidatesAsync(scope, parsed, ranked.Select(r => r.Id).ToList(), ct);
                 // Kademe icinde once kac kelimenin tuttugu ("marvels ironman": Iron Man, Blade'in onunde).
@@ -118,7 +122,9 @@ namespace GGHub.Infrastructure.Services
                     .OrderByDescending(c => GameSearch.Coverage(c, parsed)));
             }
 
-            if (ranked.Count < 3 && parsed.NormalizedQuery.Length >= 4)
+            // Adi tam tutan oyun bulunduysa benzer yazilisli oyunlarla doldurulmaz
+            // ("elden ring" altina "Ring Fit Adventure" gelmesin).
+            if (ranked.Count < 3 && !hasExactName && parsed.NormalizedQuery.Length >= 4)
             {
                 ranked.AddRange(await FuzzyCandidatesAsync(db, scope, parsed, ranked.Select(r => r.Id).ToList(), ct));
             }
@@ -141,42 +147,29 @@ namespace GGHub.Infrastructure.Services
                 .ToList();
 
         /// <summary>
-        /// Bir kelime tutmasa da eslesir (N kelimeden N-1'i). Tutan kelimelerden en az biri 3+ harf
-        /// olmali: "a 3" gibi bir sorgu tek harfle tum katalogu getirmesin. Sekiz sabit yuva: sorgu en
-        /// fazla 8 kelime (GameSearch.Parse), bos yuvalar hicbir satirla eslesmeyen desen tasir.
+        /// Bir kelime tutmasa da eslesir (N kelimeden N-1'i). Her kelime sirayla disarida birakilir ve
+        /// kalanlar kelime basi kademesiyle AYNI sorguyla aranir (trigram indeksini kullanan, canlida
+        /// zaten kosan bicim; tek sorguda "kac kelime tuttu" saymak tum tabloyu taratiyordu).
+        /// Kalan kelimelerden en az biri 3+ harf olmali: "a 3" gibi bir sorgu tek harfle katalogu getirmesin.
         /// </summary>
         private static async Task<List<GameSearch.Candidate>> RelaxedCandidatesAsync(IQueryable<Game> scope,
             GameSearch.ParsedQuery parsed, List<int> exclude, CancellationToken ct)
         {
-            var tokens = parsed.Tokens;
-            var longTokens = tokens.Where(t => t.Length >= 3).ToList();
-            if (longTokens.Count == 0) return new List<GameSearch.Candidate>();
+            var found = new Dictionary<int, GameSearch.Candidate>();
+            for (var skip = 0; skip < parsed.Tokens.Count; skip++)
+            {
+                var kept = parsed.Tokens.Where((_, index) => index != skip).ToList();
+                if (!kept.Any(t => t.Length >= 3)) continue;
 
-            string Any(int i) => i < tokens.Count ? $"% {tokens[i]}%" : NeverMatches;
-            string Long(int i) => i < longTokens.Count ? $"% {longTokens[i]}%" : NeverMatches;
-
-            string p0 = Any(0), p1 = Any(1), p2 = Any(2), p3 = Any(3), p4 = Any(4), p5 = Any(5), p6 = Any(6), p7 = Any(7);
-            string l0 = Long(0), l1 = Long(1), l2 = Long(2), l3 = Long(3), l4 = Long(4), l5 = Long(5), l6 = Long(6), l7 = Long(7);
-            var need = tokens.Count - 1;
-
-            return await GameSearch.Project(scope
-                    .Where(g => !exclude.Contains(g.Id) && g.SearchText != null)
-                    // Uzun kelimelerden biri tutmali: bu OR trigram indeksini kullanir, tum tablo taranmaz.
-                    .Where(g => EF.Functions.Like(g.SearchText!, l0) || EF.Functions.Like(g.SearchText!, l1)
-                        || EF.Functions.Like(g.SearchText!, l2) || EF.Functions.Like(g.SearchText!, l3)
-                        || EF.Functions.Like(g.SearchText!, l4) || EF.Functions.Like(g.SearchText!, l5)
-                        || EF.Functions.Like(g.SearchText!, l6) || EF.Functions.Like(g.SearchText!, l7))
-                    .Where(g =>
-                        (EF.Functions.Like(g.SearchText!, p0) ? 1 : 0) + (EF.Functions.Like(g.SearchText!, p1) ? 1 : 0)
-                        + (EF.Functions.Like(g.SearchText!, p2) ? 1 : 0) + (EF.Functions.Like(g.SearchText!, p3) ? 1 : 0)
-                        + (EF.Functions.Like(g.SearchText!, p4) ? 1 : 0) + (EF.Functions.Like(g.SearchText!, p5) ? 1 : 0)
-                        + (EF.Functions.Like(g.SearchText!, p6) ? 1 : 0) + (EF.Functions.Like(g.SearchText!, p7) ? 1 : 0)
-                        >= need)
-                    .OrderByDescending(g => g.HypeScore)
-                    .ThenByDescending(g => g.RawgAdded ?? 0)
-                    .ThenBy(g => g.Id))
-                .Take(40)
-                .ToListAsync(ct);
+                var rows = await GameSearch.Project(GameSearch.WhereMatches(scope.Where(g => !exclude.Contains(g.Id)), kept)
+                        .OrderByDescending(g => g.HypeScore)
+                        .ThenByDescending(g => g.RawgAdded ?? 0)
+                        .ThenBy(g => g.Id))
+                    .Take(RelaxedPerCombination)
+                    .ToListAsync(ct);
+                foreach (var row in rows) found.TryAdd(row.Id, row);
+            }
+            return found.Values.ToList();
         }
 
         /// <summary>

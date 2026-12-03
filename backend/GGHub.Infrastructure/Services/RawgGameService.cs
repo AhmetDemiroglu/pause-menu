@@ -268,7 +268,7 @@ namespace GGHub.Infrastructure.Services
             // oyunlari ayni sirayla gorur ("marvels", "marvel's", "marvel’s" ayni sonuc).
             if (!string.IsNullOrWhiteSpace(queryParams.Search))
             {
-                return await SearchGamesAsync(queryParams, userId);
+                return await SearchGamesAsync(queryParams, userId, allowLiveCatalog: true);
             }
 
             var query = ApplyFilters(
@@ -292,7 +292,7 @@ namespace GGHub.Infrastructure.Services
         /// aramanin kostugu kumeyi daraltir. Sira secilmemisse uyum sirasi (ust cubukla ayni), secilmisse
         /// eslesen oyunlar o siraya gore dizilir. En fazla GameSearchEngine.PoolSize sonuc sayfalanir.
         /// </summary>
-        private async Task<PaginatedResult<GameDto>> SearchGamesAsync(GameQueryParams queryParams, int? userId)
+        public async Task<PaginatedResult<GameDto>> SearchGamesAsync(GameQueryParams queryParams, int? userId, bool allowLiveCatalog)
         {
             var parsed = GameSearch.Parse(queryParams.Search);
             if (parsed.IsEmpty)
@@ -307,7 +307,7 @@ namespace GGHub.Infrastructure.Services
 
             var result = await GameSearchEngine.RankAsync(_context, scope, parsed);
 
-            if (queryParams.Page == 1)
+            if (allowLiveCatalog && queryParams.Page == 1)
             {
                 var need = GameSearchEngine.NeedsLiveCatalog(parsed, result);
                 if (need != GameSearchEngine.LiveCatalogNeed.None

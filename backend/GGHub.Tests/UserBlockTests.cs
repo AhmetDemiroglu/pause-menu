@@ -1201,5 +1201,7 @@ public sealed class UserBlockTests(GamificationFixture fx) : IAsyncLifetime
         public Task<Game> GetOrCreateGameByRawgIdAsync(int rawgId) => db.Games.FirstAsync(g => g.RawgId == rawgId);
         public Task<string> TranslateGameDescriptionAsync(int gameId) => Task.FromResult(string.Empty);
         public Task<Game> EnsureGameExistsAsync(int rawgId, object? rawgDto = null) => db.Games.FirstAsync(g => g.RawgId == rawgId);        public Task<int> TryLiveCatalogIngestAsync(string searchTerm, bool exactNameOnly) => Task.FromResult(0);
+        public Task<PaginatedResult<GameDto>> SearchGamesAsync(GameQueryParams queryParams, int? userId, bool allowLiveCatalog) =>
+            Task.FromResult(new PaginatedResult<GameDto> { Items = new List<GameDto>() });
     }
 }

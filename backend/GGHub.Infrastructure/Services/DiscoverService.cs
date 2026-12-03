@@ -81,9 +81,11 @@ namespace GGHub.Infrastructure.Services
             // uzerinden). Burada eskiden ayri bir arama vardi: adin icinde ham harf dizisi ariyordu,
             // "marvels" yazan "Marvel's ..." oyunlarini bulamiyordu ve ust cubukla farkli sonuc
             // veriyordu (3 Aralik 2026). Tur, platform, tarih ve sira secimi aynen gecer.
+            // Kesfet DB-merkezli kalir: canli katalog adimi kapali (eksik oyunu ust cubuk aramasi,
+            // haber botu ve Worker'in taramalari getirir).
             if (!string.IsNullOrWhiteSpace(q.Search))
             {
-                return await _gameService.GetGamesAsync(new GameQueryParams
+                return await _gameService.SearchGamesAsync(new GameQueryParams
                 {
                     Page = q.Page,
                     PageSize = q.PageSize,
@@ -92,7 +94,7 @@ namespace GGHub.Infrastructure.Services
                     Platforms = q.Platforms,
                     Ordering = q.Ordering,
                     Dates = q.Dates,
-                }, userId);
+                }, userId, allowLiveCatalog: false);
             }
 
             var query = BuildBaseQuery(q);

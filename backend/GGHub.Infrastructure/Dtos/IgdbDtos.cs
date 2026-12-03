@@ -58,6 +58,13 @@ namespace GGHub.Infrastructure.Dtos
         [JsonPropertyName("first_release_date")]
         public long? FirstReleaseDate { get; set; }
 
+        /// <summary>
+        /// Oyunun cikis satirlari (yalniz date ve date_format istenir). first_release_date tek basina
+        /// kesinligi soylemez: yalniz yili duyurulan oyunda yilin son gunu doner ("2027" -> 31 Aralik 2027).
+        /// </summary>
+        [JsonPropertyName("release_dates")]
+        public List<IgdbReleaseDateDto>? ReleaseDates { get; set; }
+
         [JsonPropertyName("hypes")]
         public int? Hypes { get; set; }
 

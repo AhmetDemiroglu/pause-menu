@@ -7,6 +7,13 @@ namespace GGHub.Application.Interfaces
     public interface IGameService
     {
         Task<PaginatedResult<GameDto>> GetGamesAsync(GameQueryParams queryParams, int? userId = null);
+
+        /// <summary>
+        /// Aramali oyun listesi (queryParams.Search dolu). Sitenin tek oyun aramasi: ust cubukla ayni
+        /// eslesme ve sira. allowLiveCatalog false ise yalniz katalogda arar, disari hic cikmaz
+        /// (kesfet: her tus vurusunda ve arama motoru taramasinda Steam/IGDB cagrisi olmasin).
+        /// </summary>
+        Task<PaginatedResult<GameDto>> SearchGamesAsync(GameQueryParams queryParams, int? userId, bool allowLiveCatalog);
         Task<Game?> GetGameBySlugOrIdAsync(string idOrSlug);
         Task<Game> GetOrCreateGameByRawgIdAsync(int rawgId);
         Task<string> TranslateGameDescriptionAsync(int gameId);

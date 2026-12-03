@@ -86,7 +86,13 @@ namespace GGHub.Infrastructure.Services.News
             return await ResolveGameAsync(db, new[] { officialName, nameInSources }, ct, liveCatalog);
         }
 
-        /// <summary>Adin kaynakta gectigi zaten dogrulanmissa: uc adimli eslesme (bkz. FindCatalogGameAsync).</summary>
+        /// <summary>
+        /// Adin kaynakta gectigi zaten dogrulanmissa: uc adimli eslesme (bkz. FindCatalogGameAsync).
+        /// Ilk ad ASIL addir (resmi ad): tam ad ve canli katalog once onunla denenir. Sonraki adlar
+        /// (kaynaktaki kisa bicim) yalniz asil adla celismeyen bir oyun bulursa kabul edilir; yoksa
+        /// "Marvel's Iron Man" haberi, kaynakta "Iron Man" diye gectigi icin 2008 cikisli "Iron Man"a
+        /// baglanirdi.
+        /// </summary>
         public async Task<CatalogMatch?> ResolveGameAsync(GGHubDbContext db, IEnumerable<string?> gameNames, CancellationToken ct,
             IIgdbCatalogService? liveCatalog = null)
         {
@@ -95,38 +101,46 @@ namespace GGHub.Infrastructure.Services.News
                 .Select(n => n!.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
+            if (names.Count == 0) return null;
 
-            foreach (var name in names)
-            {
-                var match = await FindByExactNameAsync(db, name, ct);
-                if (match != null) return match;
-            }
+            var primary = names[0];
+            var primaryTokens = GameSearch.Parse(primary).Tokens;
+            bool AgreesWithPrimary(CatalogMatch match) =>
+                // Celiski aranir, uzunluk degil: asil ad "Black Ops 7", bulunan "Call of Duty: Black Ops 7" olabilir.
+                primaryTokens.Count == 0
+                || IsSameGame(GameSearchKeys.Build(match.Name) ?? string.Empty, primaryTokens, limitExtraWords: false);
+
+            var exact = await FindByExactNameAsync(db, primary, ct);
+            if (exact != null) return exact;
 
             if (liveCatalog != null)
             {
-                foreach (var name in names)
+                try
                 {
-                    try
+                    var (game, added) = await liveCatalog.IngestExactNameAsync(primary, ct);
+                    if (game?.BackgroundImage is { Length: > 0 } image)
                     {
-                        var (game, added) = await liveCatalog.IngestExactNameAsync(name, ct);
-                        if (game?.BackgroundImage is { Length: > 0 } image)
-                        {
-                            if (added) _logger.LogInformation("[News] Katalogda olmayan oyun haberden eklendi: {Name} (#{Id}).", game.Name, game.Id);
-                            return new CatalogMatch(game.Id, game.Name, image);
-                        }
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        // Canli katalog erisilemezse haber oyunsuz yazilir; yanlis oyuna baglanmaz.
-                        _logger.LogWarning(ex, "[News] Canli katalog sorgusu basarisiz: {Name}", name);
+                        if (added) _logger.LogInformation("[News] Katalogda olmayan oyun haberden eklendi: {Name} (#{Id}).", game.Name, game.Id);
+                        return new CatalogMatch(game.Id, game.Name, image);
                     }
                 }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Canli katalog erisilemezse haber oyunsuz yazilir; yanlis oyuna baglanmaz.
+                    _logger.LogWarning(ex, "[News] Canli katalog sorgusu basarisiz: {Name}", primary);
+                }
+            }
+
+            foreach (var name in names.Skip(1))
+            {
+                var match = await FindByExactNameAsync(db, name, ct);
+                if (match != null && AgreesWithPrimary(match)) return match;
             }
 
             foreach (var name in names)
             {
                 var match = await FindCloseAsync(db, name, ct);
-                if (match != null) return match;
+                if (match != null && AgreesWithPrimary(match)) return match;
             }
             return null;
         }
@@ -203,7 +217,7 @@ namespace GGHub.Infrastructure.Services.News
         };
 
         /// <summary>Arama metni (GameSearchKeys kayit bicimi) sorgudaki oyunla ayni oyun mu. Bkz. FindCloseAsync.</summary>
-        public static bool IsSameGame(string searchText, IReadOnlyList<string> tokens)
+        public static bool IsSameGame(string searchText, IReadOnlyList<string> tokens, bool limitExtraWords = true)
         {
             var parts = searchText.Split('|');
             var nameWords = parts.Length > 1
@@ -215,7 +229,7 @@ namespace GGHub.Infrastructure.Services.News
             if (!tokens.All(t => nameWords.Contains(t) || otherWords.Contains(t))) return false;
 
             var viaShortForm = tokens.Any(t => !nameWords.Contains(t));
-            if (!viaShortForm && nameWords.Count > tokens.Count + 2) return false;
+            if (limitExtraWords && !viaShortForm && nameWords.Count > tokens.Count + 2) return false;
 
             foreach (var word in nameWords)
             {

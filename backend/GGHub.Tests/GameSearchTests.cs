@@ -38,7 +38,12 @@ public sealed class GameSearchTests(GamificationFixture fx) : IAsyncLifetime
         ("Baldur's Gate III", "2023-08-03", 9000),
         ("Hades II", "2025-09-25", 4000),
         ("Minecraft", "2011-11-18", 15000),
+        ("Elden Ring", "2022-02-25", 14000),
+        ("Ring Fit Adventure", "2019-10-18", 800),
     };
+
+    // Haber testi icin: adi, kaynaklardaki kisa bicimle ("Iron Man") birebir ayni olan eski oyun.
+    private const string OldIronMan = "Iron Man";
 
     public async Task InitializeAsync()
     {
@@ -62,6 +67,27 @@ public sealed class GameSearchTests(GamificationFixture fx) : IAsyncLifetime
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
+
+    private async Task<IAsyncDisposable> WithGameAsync(string name, string? released, int rawgId)
+    {
+        await using var db = fx.CreateContext();
+        db.Games.Add(new Game
+        {
+            RawgId = rawgId, Slug = $"search-test-extra-{rawgId}", Name = name, Released = released,
+            RawgAdded = 284, BackgroundImage = "https://img.test/extra.jpg",
+        });
+        await db.SaveChangesAsync();
+        return new Removal(fx, rawgId);
+    }
+
+    private sealed class Removal(GamificationFixture fx, int rawgId) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await using var db = fx.CreateContext();
+            await db.Games.Where(g => g.RawgId == rawgId).ExecuteDeleteAsync();
+        }
+    }
 
     private static RawgGameService GameService(GGHubDbContext db, IMemoryCache cache, IIgdbCatalogService igdb) => new(
         new PlainHttpClientFactory(),
@@ -124,10 +150,11 @@ public sealed class GameSearchTests(GamificationFixture fx) : IAsyncLifetime
         var skipped = (await DiscoverAsync("marvels man")).Names;
         Assert.Equal(
             new[] { "Marvel's Iron Man VR", "Marvel's Spider-Man", "Marvel's Spider-Man: Miles Morales" },
-            skipped.Take(3).OrderBy(n => n, StringComparer.Ordinal));
-        // Az sonuc varken tek kelimesi tutanlar da gelir, ama iki kelimesi de tutanlarin ALTINDA.
-        Assert.True(skipped.IndexOf("Marvel's Wolverine") >= 3);
+            skipped.OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(skipped, await TopbarAsync("marvels man"));
+
+        // Iki kelime de tuttuysa tek kelimesi tutanlar eklenmez: "elden ring" altina "Ring Fit" gelmez.
+        Assert.Equal(new[] { "Elden Ring" }, (await DiscoverAsync("elden ring")).Names);
 
         Assert.Contains("Marvel's Spider-Man: Miles Morales", (await DiscoverAsync("morales spider")).Names);
         Assert.Equal("The Witcher 3: Wild Hunt", (await DiscoverAsync("witcher 3")).Names[0]);
@@ -201,6 +228,17 @@ public sealed class GameSearchTests(GamificationFixture fx) : IAsyncLifetime
         Assert.Equal(new[] { "hades" }, broad.BroadTerms);
         Assert.Empty(broad.ExactNames);
 
+        // Kesfet katalogdan cikmaz: ayni sorgu orada canli kataloga hic sormaz.
+        var quiet = new IngestingIgdb(fx, "Hades", BaseRawgId + 500);
+        await using (var db2 = fx.CreateContext())
+        {
+            using var cache = new MemoryCache(new MemoryCacheOptions());
+            var discover = new DiscoverService(db2, cache, GameService(db2, cache, quiet));
+            Assert.Single((await discover.DiscoverAsync(new DiscoverQueryParams { Search = "hades" })).Items);
+        }
+        Assert.Empty(quiet.BroadTerms);
+        Assert.Empty(quiet.ExactNames);
+
         // Tam adla istenen oyun eklenir ve AYNI aramada en ustte gelir.
         var exact = new IngestingIgdb(fx, "Marvel's Man", BaseRawgId + 501);
         try
@@ -252,6 +290,34 @@ public sealed class GameSearchTests(GamificationFixture fx) : IAsyncLifetime
         Assert.Equal("Marvel’s Avengers", await NewsGameAsync("Marvel's Avengers", null, "Marvel's Avengers is delisted"));
         // Kaynakta gecmeyen ad aranmaz.
         Assert.Null(await NewsGameAsync("Minecraft", null, "A block building game is updated"));
+    }
+
+    [Fact]
+    public async Task News_prefers_the_official_name_over_the_short_form_in_sources()
+    {
+        // Katalogda kaynaklardaki kisa bicimle ("Iron Man") birebir ayni adli ESKI oyun var.
+        await using var old = await WithGameAsync(OldIronMan, "2008-05-02", BaseRawgId + 503);
+
+        // Resmi ad baska oyun: eski "Iron Man"a da "Iron Man VR"a da baglanmaz.
+        Assert.Null(await NewsGameAsync("Marvel's Iron Man", "Iron Man", "Marvel's Iron Man gets its first trailer"));
+
+        // Canli katalog resmi adi getirirse o kazanir.
+        var live = new IngestingIgdb(fx, "Marvel's Iron Man", BaseRawgId + 504);
+        try
+        {
+            Assert.Equal("Marvel's Iron Man", await NewsGameAsync("Marvel's Iron Man", "Iron Man", "Marvel's Iron Man gets its first trailer", live));
+            Assert.Equal(new[] { "marvels iron man" }, live.ExactNames);
+        }
+        finally
+        {
+            await using var cleanup = fx.CreateContext();
+            await cleanup.Games.Where(g => g.RawgId == BaseRawgId + 504).ExecuteDeleteAsync();
+        }
+
+        // Haber gercekten eski oyun hakkindaysa (resmi ad o) ona baglanir.
+        Assert.Equal(OldIronMan, await NewsGameAsync("Iron Man", null, "Iron Man from 2008 is delisted"));
+        // Resmi ad alt baslikli uzun adin kisa hali: celiski yok, kabul.
+        Assert.Equal("The Witcher 3: Wild Hunt", await NewsGameAsync("Witcher 3", "The Witcher 3: Wild Hunt", "The Witcher 3: Wild Hunt gets a patch"));
     }
 
     [Fact]

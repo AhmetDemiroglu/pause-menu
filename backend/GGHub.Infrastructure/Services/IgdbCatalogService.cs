@@ -311,7 +311,34 @@ namespace GGHub.Infrastructure.Services
             "fields id, name, slug, summary, first_release_date, total_rating, total_rating_count, hypes, " +
             "cover.image_id, screenshots.image_id, genres.name, genres.slug, platforms.name, platforms.abbreviation, platforms.slug, " +
             "involved_companies.company.name, involved_companies.company.slug, involved_companies.developer, " +
-            "involved_companies.publisher, websites.url, websites.category;";
+            "involved_companies.publisher, websites.url, websites.category, " +
+            "release_dates.date, release_dates.date_format;";
+
+        /// <summary>
+        /// Oyunun yazilacak cikis tarihi. IGDB yalniz yili (ya da ceyregi) duyurulan oyunda
+        /// first_release_date olarak donemin SON gununu verir: "2027" icin 31 Aralik 2027. O tarih
+        /// yazilirsa takvim oyunu yilbasi gecesi cikacakmis gibi gosterir. Kural: gelecekteki tarih
+        /// yalniz gun bazli (date_format = 0) bir cikis satiri varsa yazilir; yoksa oyun "tarihi belli
+        /// degil, cikmadi" olarak kaydedilir (Placeholder = true). Donen metin her iki durumda da
+        /// ad + yil eslesmesinde kullanilir.
+        /// </summary>
+        private static (string? Released, bool Placeholder) ResolveRelease(IgdbGameDto dto)
+        {
+            if (dto.FirstReleaseDate == null) return (null, false);
+
+            static string Text(long unix) => DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime.ToString("yyyy-MM-dd");
+
+            var first = Text(dto.FirstReleaseDate.Value);
+            var isFuture = dto.FirstReleaseDate.Value > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (!isFuture || dto.ReleaseDates == null || dto.ReleaseDates.Count == 0) return (first, false);
+
+            // Yalniz GELECEKTEKI gun bazli satirlar: IGDB ilk cikis tarihine alfa/beta/erken erisim
+            // satirlarini katmiyor; gecmisteki oyle bir satir oyunu "cikmis" gosterirdi (olculdu: 1.652
+            // beklenen oyunun 9'u).
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var exactDays = dto.ReleaseDates.Where(r => r.DateFormat == 0 && r.Date > now).Select(r => r.Date!.Value).ToList();
+            return exactDays.Count > 0 ? (Text(exactDays.Min()), false) : (first, true);
+        }
 
         public async Task<int> SearchAndIngestAsync(string term, int maxIngest, CancellationToken ct = default)
         {
@@ -341,11 +368,8 @@ namespace GGHub.Infrastructure.Services
                 var existing = await _context.Games.AsNoTracking().FirstOrDefaultAsync(g => g.IgdbId == match.Id, ct);
                 if (existing != null) continue;
 
-                var released = match.FirstReleaseDate != null
-                    ? DateTimeOffset.FromUnixTimeSeconds(match.FirstReleaseDate.Value).UtcDateTime.ToString("yyyy-MM-dd")
-                    : null;
-
-                var outcome = await UpsertAsync(match, released, ct);
+                var (released, placeholder) = ResolveRelease(match);
+                var outcome = await UpsertAsync(match, released, ct, datePlaceholder: placeholder);
                 if (outcome == UpsertOutcome.Added) ingested++;
             }
 
@@ -383,13 +407,11 @@ namespace GGHub.Infrastructure.Services
                     if (string.IsNullOrWhiteSpace(dto.Name) || dto.Cover?.ImageId == null) continue;
                     if (GameTitleMatcher.IsEditionVariant(dto.Name)) continue;
 
-                    var released = dto.FirstReleaseDate != null
-                        ? DateTimeOffset.FromUnixTimeSeconds(dto.FirstReleaseDate.Value).UtcDateTime.ToString("yyyy-MM-dd")
-                        : null;
+                    var (released, placeholder) = ResolveRelease(dto);
 
                     try
                     {
-                        if (await UpsertAsync(dto, released, ct) == UpsertOutcome.Added) added++;
+                        if (await UpsertAsync(dto, released, ct, datePlaceholder: placeholder) == UpsertOutcome.Added) added++;
                     }
                     catch (DbUpdateException ex)
                     {
@@ -467,7 +489,8 @@ namespace GGHub.Infrastructure.Services
 
                     try
                     {
-                        var outcome = await UpsertAsync(dto, ReleasedText(dto), ct);
+                        var (released, placeholder) = ResolveRelease(dto);
+                        var outcome = await UpsertAsync(dto, released, ct, datePlaceholder: placeholder, newGameIfOldRelease: true);
                         if (outcome == UpsertOutcome.Added) added++;
                         else if (outcome == UpsertOutcome.Updated) linked++;
                     }
@@ -527,15 +550,11 @@ namespace GGHub.Infrastructure.Services
                 return (null, false);
             }
 
-            var outcome = await UpsertAsync(match, ReleasedText(match), ct);
+            var (released, placeholder) = ResolveRelease(match);
+            var outcome = await UpsertAsync(match, released, ct, datePlaceholder: placeholder, newGameIfOldRelease: true);
             var game = await _context.Games.AsNoTracking().FirstOrDefaultAsync(g => g.IgdbId == match.Id, ct);
             return (game, outcome == UpsertOutcome.Added);
         }
-
-        private static string? ReleasedText(IgdbGameDto dto) =>
-            dto.FirstReleaseDate != null
-                ? DateTimeOffset.FromUnixTimeSeconds(dto.FirstReleaseDate.Value).UtcDateTime.ToString("yyyy-MM-dd")
-                : null;
 
         public async Task<Game?> IngestBySlugOrNameAsync(string slugOrName, CancellationToken ct = default)
         {
@@ -553,11 +572,8 @@ namespace GGHub.Infrastructure.Services
             var match = matches?.FirstOrDefault(m => !string.IsNullOrWhiteSpace(m.Name));
             if (match == null) return null;
 
-            var released = match.FirstReleaseDate != null
-                ? DateTimeOffset.FromUnixTimeSeconds(match.FirstReleaseDate.Value).UtcDateTime.ToString("yyyy-MM-dd")
-                : null;
-
-            await UpsertAsync(match, released, ct);
+            var (released, placeholder) = ResolveRelease(match);
+            await UpsertAsync(match, released, ct, datePlaceholder: placeholder);
             return await _context.Games.FirstOrDefaultAsync(g => g.IgdbId == match.Id, ct);
         }
 
@@ -997,8 +1013,14 @@ namespace GGHub.Infrastructure.Services
         private async Task<UpsertOutcome> UpsertAsync(
             IgdbGameDto dto, string? released, CancellationToken ct,
             Dictionary<string, List<Game>>? preloadedNameMatches = null, bool deferSave = false,
-            HashSet<string>? takenSlugs = null, HashSet<int>? pageAddedIgdbIds = null)
+            HashSet<string>? takenSlugs = null, HashSet<int>? pageAddedIgdbIds = null, bool datePlaceholder = false,
+            bool newGameIfOldRelease = false)
         {
+            // datePlaceholder: "released" yalniz yil/ceyrek duyurusunun donem sonu (bkz. ResolveRelease).
+            // Eslesmede yil olarak kullanilir ama HICBIR satira yazilmaz; oyun "cikmadi" isaretlenir.
+            var writeReleased = datePlaceholder ? null : released;
+            var upcomingSignal = datePlaceholder ? true : GameRelease.IgdbSignal(dto.FirstReleaseDate, dto.Hypes);
+
             var syntheticRawgId = -(IgdbRawgIdOffset + dto.Id);
 
             // IGDB ayni oyun icin HER PLATFORMA ayri release_date satiri donduruyor (PS5, PC,
@@ -1015,6 +1037,20 @@ namespace GGHub.Infrastructure.Services
             existing ??= preloadedNameMatches != null
                 ? MatchFromPreloaded(preloadedNameMatches, dto.Name!, released)
                 : await FindByNameAndYearAsync(dto.Name!, released, ct);
+
+            // Cikmamis oyun, ayni adla bir yildan uzun suredir cikmis olan kayitla AYNI oyun olamaz
+            // (yeniden yapim / yeni bolum: "Fable" 2004 ve gelecek "Fable"). Ad eslesmesi yila en yakini
+            // sectigi icin tek aday eski oyunsa onu donduruyor; beklenen oyun taramasi o satiri
+            // guncelleyip yeni oyunu hic eklemezdi. Yalniz bu taramada ve tam adla getirmede acik.
+            if (newGameIfOldRelease && existing != null && existing.IgdbId != dto.Id)
+            {
+                var dtoUnreleased = dto.FirstReleaseDate == null || dto.FirstReleaseDate > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                var yearAgo = DateTime.UtcNow.AddYears(-1).ToString("yyyy-MM-dd");
+                if (dtoUnreleased && existing.Released != null && string.CompareOrdinal(existing.Released, yearAgo) < 0)
+                {
+                    existing = null;
+                }
+            }
 
             if (existing != null)
             {
@@ -1035,23 +1071,25 @@ namespace GGHub.Infrastructure.Services
                 var existingAlreadyOut = existing.Released != null
                     && string.CompareOrdinal(existing.Released, todayIso) <= 0;
 
-                if (existing.Released == null && released != null)
+                if (existing.Released == null && writeReleased != null)
                 {
-                    existing.Released = released;
+                    existing.Released = writeReleased;
                     dirty = true;
                 }
-                else if (!existingAlreadyOut && released != null
+                else if (!existingAlreadyOut && writeReleased != null
                     && existing.RawgId <= 0
-                    && string.CompareOrdinal(released, todayIso) > 0
-                    && existing.Released != released)
+                    && string.CompareOrdinal(writeReleased, todayIso) > 0
+                    && existing.Released != writeReleased)
                 {
                     // Henuz cikmamis oyun + yeni tarih de gelecekte => gercek erteleme/one cekme.
-                    existing.Released = released;
+                    existing.Released = writeReleased;
                     dirty = true;
                 }
 
-                // "Cikmadi" isareti: tarihsiz ama bekleneni olan oyunda inceleme kilidi.
-                if (GameRelease.ApplyUpcomingSignal(existing, GameRelease.IgdbSignal(dto.FirstReleaseDate, dto.Hypes), DateTime.UtcNow))
+                // "Cikmadi" isareti: tarihsiz ama bekleneni olan oyunda inceleme kilidi. Cikmis oyuna
+                // (ayni adli eski kayit) yil duyurusu yuzunden isaret konmaz.
+                if (!(datePlaceholder && existingAlreadyOut)
+                    && GameRelease.ApplyUpcomingSignal(existing, upcomingSignal, DateTime.UtcNow))
                     dirty = true;
 
                 if (string.IsNullOrEmpty(existing.BackgroundImage) && dto.Cover?.ImageId != null)
@@ -1147,7 +1185,7 @@ namespace GGHub.Infrastructure.Services
                 IgdbId = dto.Id,
                 Slug = slug,
                 Name = dto.Name!,
-                Released = released,
+                Released = writeReleased,
                 BackgroundImage = BackgroundUrl(dto),
                 CoverImage = dto.Cover?.ImageId != null ? CoverUrl(dto.Cover.ImageId, "t_cover_big") : null,
                 Description = dto.Summary,
@@ -1158,7 +1196,7 @@ namespace GGHub.Infrastructure.Services
                 // MetacriticSyncJob gercek kaynaktan doldurur (MetacriticUrl bos = kuyrukta).
                 Metacritic = null,
                 Rating = null,
-                IgdbRating = dto.TotalRating > 0 && !GameRelease.IsUnreleased(released, null, DateTime.UtcNow)
+                IgdbRating = dto.TotalRating > 0 && !datePlaceholder && !GameRelease.IsUnreleased(released, null, DateTime.UtcNow)
                     ? Math.Round(dto.TotalRating.Value, 1) : null,
                 IgdbRatingCount = dto.TotalRatingCount,
                 // Populerlik sinyali: hypes (bekleyen kullanici) yoksa oy sayisindan turetilir;
@@ -1175,7 +1213,7 @@ namespace GGHub.Infrastructure.Services
                 // icin ayrica isaretliyoruz.
                 DetailSyncedAt = DateTime.UtcNow,
             };
-            GameRelease.ApplyUpcomingSignal(newGame, GameRelease.IgdbSignal(dto.FirstReleaseDate, dto.Hypes), DateTime.UtcNow);
+            GameRelease.ApplyUpcomingSignal(newGame, upcomingSignal, DateTime.UtcNow);
 
             // Toplu senkronda kayit HEMEN yazilmaz: her oyun icin ayri SaveChanges uzak
             // Postgres'te kosuyu saatlere cikariyordu (olculdu: takvim senkronu hic bitmedi).
