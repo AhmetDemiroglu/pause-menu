@@ -23,7 +23,21 @@ namespace GGHub.Infrastructure.Services
 
         public async Task<IEnumerable<SearchResultDto>> SearchAsync(string query, int? currentUserId = null)
         {
-            var localGames = (await RankGamesAsync(query, 8))
+            var parsed = GameSearch.Parse(query);
+            var catalog = _context.Games.AsNoTracking();
+            var ranked = await GameSearchEngine.RankAsync(_context, catalog, parsed, 8);
+
+            // Katalogda oyun eksikse canli kataloga sor (Steam/IGDB), sonra ayni aramayi tekrarla.
+            // Iyi eslesme varken tetiklenmez; aksi halde her aramada Steam'in hayran yapimi coplerini
+            // kataloga cekiyordu. Karar tek yerde: GameSearchEngine.NeedsLiveCatalog.
+            var need = GameSearchEngine.NeedsLiveCatalog(parsed, ranked);
+            if (need != GameSearchEngine.LiveCatalogNeed.None
+                && await _gameService.TryLiveCatalogIngestAsync(query, need == GameSearchEngine.LiveCatalogNeed.ExactNameOnly) > 0)
+            {
+                ranked = await GameSearchEngine.RankAsync(_context, catalog, parsed, 8);
+            }
+
+            var localGames = ranked.Items
                 .Select(g => new SearchResultDto
                 {
                     Type = "Oyun",
@@ -34,35 +48,6 @@ namespace GGHub.Infrastructure.Services
                     Link = $"/games/{g.Slug}"
                 })
                 .ToList();
-
-            // Katalogda neredeyse hic sonuc yoksa GetGamesAsync'in Steam/IGDB anlik ingest'ine
-            // birak (katalogda olmayan oyunu oradan getirir). Iyi eslesme varken tetiklenmez;
-            // aksi halde her aramada Steam'in hayran yapimi coplerini kataloga cekiyordu.
-            if (localGames.Count < 3 && !GameSearch.Parse(query).IsEmpty)
-            {
-                var rawgResults = await _gameService.GetGamesAsync(new GameQueryParams
-                {
-                    Search = query,
-                    Page = 1,
-                    PageSize = 5,
-                });
-
-                var seenSlugs = new HashSet<string>(localGames.Select(l => l.Id));
-                var rawgGames = rawgResults.Items
-                    .Where(g => !seenSlugs.Contains(g.Slug))
-                    .Take(5 - localGames.Count)
-                    .Select(g => new SearchResultDto
-                    {
-                        Type = "Oyun",
-                        Id = g.Slug,
-                        Title = g.Name,
-                        Subtitle = g.Released != null && g.Released.Length >= 4 ? g.Released[..4] : null,
-                        ImageUrl = g.BackgroundImage,
-                        Link = $"/games/{g.Slug}"
-                    });
-
-                localGames = localGames.Concat(rawgGames).ToList();
-            }
 
             // Username araması: yıl token'larını username sorgusuna karıştırma; orijinal user input'u kullan.
             // Normalize edilmis anahtar uzerinden arama: "Ahmet" de "ahmetdemiroğlu" da dogru kisiyi bulur.
@@ -222,7 +207,8 @@ namespace GGHub.Infrastructure.Services
             {
                 // Oyunlar herkese acik katalog: gorunurluk suzgeci yok. Ust cubuk aramasiyla
                 // ayni motor: "@gta 6" de Grand Theft Auto VI'yi onerir.
-                var games = await RankGamesAsync(raw, limit);
+                var games = (await GameSearchEngine.RankAsync(
+                    _context, _context.Games.AsNoTracking(), GameSearch.Parse(raw), limit)).Items;
 
                 results.AddRange(games.Select(g => new MentionSuggestionDto
                 {
@@ -274,109 +260,6 @@ namespace GGHub.Infrastructure.Services
             }
 
             return results;
-        }
-
-        /// <summary>
-        /// Oyun aramasi, uc kademe:
-        ///   1) Kelime basi eslesmesi (ad + kisaltma + rakam karsiliklari), en iyi 80 aday.
-        ///   2) Neredeyse sonuc yoksa adin icinde harf dizisi ("craft" -> "Minecraft").
-        ///   3) Hala yoksa yazim hatasi toleransi (pg_trgm word_similarity: "witcer" -> "Witcher").
-        /// Adaylar GameSearch.Score ile siralanir: uyum + populerlik.
-        /// </summary>
-        private async Task<List<GameSearch.Candidate>> RankGamesAsync(string query, int limit)
-        {
-            var parsed = GameSearch.Parse(query);
-            if (parsed.IsEmpty) return new List<GameSearch.Candidate>();
-
-            var exactPrefix = GameSearch.ExactNamePrefix(parsed);
-            var candidates = await GameSearch.Project(
-                    GameSearch.WhereMatches(_context.Games.AsNoTracking(), parsed.Tokens)
-                        .OrderByDescending(g => g.SearchText != null && g.SearchText.StartsWith(exactPrefix))
-                        .ThenByDescending(g => g.HypeScore)
-                        .ThenByDescending(g => g.RawgAdded ?? 0))
-                .Take(80)
-                .ToListAsync();
-
-            if (candidates.Count < 3)
-            {
-                var seen = candidates.Select(c => c.Id).ToList();
-                var substringQuery = _context.Games.AsNoTracking().Where(g => !seen.Contains(g.Id));
-                var usable = parsed.Tokens.Where(t => t.Length >= 2).ToList();
-                if (usable.Count > 0)
-                {
-                    foreach (var token in usable)
-                    {
-                        var pattern = $"%{token}%";
-                        substringQuery = substringQuery.Where(g => EF.Functions.ILike(g.Name, pattern));
-                    }
-
-                    candidates.AddRange(await GameSearch.Project(substringQuery
-                            .OrderByDescending(g => g.HypeScore)
-                            .ThenByDescending(g => g.RawgAdded ?? 0))
-                        .Take(20)
-                        .ToListAsync());
-                }
-            }
-
-            var ranked = candidates
-                .Select(c => (Candidate: c, Score: GameSearch.Score(c, parsed)))
-                .OrderByDescending(x => x.Score)
-                .ThenBy(x => x.Candidate.Name.Length)
-                .Select(x => x.Candidate)
-                .Take(limit)
-                .ToList();
-
-            if (ranked.Count < 3 && parsed.NormalizedQuery.Length >= 4)
-            {
-                ranked.AddRange((await FuzzyCandidatesAsync(parsed, ranked.Select(r => r.Id).ToList()))
-                    .Take(limit - ranked.Count));
-            }
-
-            return ranked;
-        }
-
-        /// <summary>
-        /// Yazim hatasi toleransi. pg_trgm eklentisi yoksa (ya da sorgu patlarsa) bos doner;
-        /// arama asla bu yuzden dusmez.
-        /// </summary>
-        private async Task<List<GameSearch.Candidate>> FuzzyCandidatesAsync(GameSearch.ParsedQuery parsed, List<int> exclude)
-        {
-            try
-            {
-                var q = parsed.NormalizedQuery;
-                // "<%" trigram indeksini kullanir (olculdu: 150 bin satirda <1 ms; indekssiz
-                // word_similarity() >= x tam tarama 300 ms). Varsayilan esik 0.6 "witcer 3" ->
-                // "witcher 3"u (0.58) kaciriyordu; esik yalniz bu islem icin (set_config local) 0.45.
-                // Execution strategy: baglam retry ile kuruluysa dogrudan BeginTransaction atar.
-                var strategy = _context.Database.CreateExecutionStrategy();
-                var ids = await strategy.ExecuteAsync(async () =>
-                {
-                    await using var tx = await _context.Database.BeginTransactionAsync();
-                    await _context.Database.ExecuteSqlRawAsync(
-                        "SELECT set_config('pg_trgm.word_similarity_threshold', '0.45', true)");
-                    var found = await _context.Database
-                        .SqlQuery<int>($@"SELECT ""Id"" AS ""Value"" FROM ""Games""
-                            WHERE ""SearchText"" IS NOT NULL AND {q} <% ""SearchText""
-                            ORDER BY word_similarity({q}, ""SearchText"") DESC, ""HypeScore"" DESC
-                            LIMIT 12")
-                        .ToListAsync();
-                    await tx.CommitAsync();
-                    return found;
-                });
-
-                ids = ids.Where(id => !exclude.Contains(id)).ToList();
-                if (ids.Count == 0) return new List<GameSearch.Candidate>();
-
-                var rows = await GameSearch.Project(_context.Games.AsNoTracking().Where(g => ids.Contains(g.Id)))
-                    .ToListAsync();
-                // Esigi gecenler zaten benzer; aralarinda bilinen oyun one ("witcer 3" -> asil oyun,
-                // "Remastered" / "REDkit" degil).
-                return rows.OrderByDescending(GameSearch.Popularity).ToList();
-            }
-            catch (Exception)
-            {
-                return new List<GameSearch.Candidate>();
-            }
         }
     }
 }

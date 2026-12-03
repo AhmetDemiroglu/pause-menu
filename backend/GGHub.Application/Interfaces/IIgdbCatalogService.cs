@@ -36,6 +36,19 @@
         Task<Core.Entities.Game?> IngestBySlugOrNameAsync(string slugOrName, CancellationToken ct = default);
 
         /// <summary>
+        /// Henuz cikmamis, beklenen ve tam cikis gunu belli olmayan oyunlari (tarihsiz ya da yalniz
+        /// yil/ceyrek) kataloga ekler. Takvim senkronu yalniz gun bazli tarihleri gordugu icin bu
+        /// oyunlar baska hicbir yoldan gelmiyordu. Eklenen oyun sayisini doner.
+        /// </summary>
+        Task<int> SyncAnticipatedAsync(CancellationToken ct = default);
+
+        /// <summary>
+        /// Adi tam olarak verilen ada esit olan oyunu getirir ve katalogda yoksa ekler. Fazla kelimeli
+        /// adlar ("... VR", "... Remastered") eslesmez. Bulunamazsa (null, false).
+        /// </summary>
+        Task<(Core.Entities.Game? Game, bool Added)> IngestExactNameAsync(string name, CancellationToken ct = default);
+
+        /// <summary>
         /// ANLIK zenginlestirme: DB'de bulunan bir oyunun IGDB puani/eslesmesi eksikse
         /// (IgdbCheckedAt null) simdi cekip yazar. Detay sayfasi acildiginda calisir, boylece
         /// kullanicinin gezdigi oyunlar toplu job'i beklemeden puan kazanir.

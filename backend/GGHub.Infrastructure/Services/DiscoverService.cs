@@ -18,6 +18,7 @@ namespace GGHub.Infrastructure.Services
     {
         private readonly GGHubDbContext _context;
         private readonly IMemoryCache _cache;
+        private readonly IGameService _gameService;
 
         // Default feed için minimum kalite eşikleri.
         // Bu değerlerden EN AZ BİRİ sağlanmalı.
@@ -67,14 +68,33 @@ namespace GGHub.Infrastructure.Services
                 ["6"]   = "linux",
             };
 
-        public DiscoverService(GGHubDbContext context, IMemoryCache cache)
+        public DiscoverService(GGHubDbContext context, IMemoryCache cache, IGameService gameService)
         {
             _context = context;
             _cache = cache;
+            _gameService = gameService;
         }
 
         public async Task<PaginatedResult<GameDto>> DiscoverAsync(DiscoverQueryParams q, int? userId = null)
         {
+            // Aramali kesfet, sitenin tek oyun aramasina gider (GameSearchEngine, GetGamesAsync
+            // uzerinden). Burada eskiden ayri bir arama vardi: adin icinde ham harf dizisi ariyordu,
+            // "marvels" yazan "Marvel's ..." oyunlarini bulamiyordu ve ust cubukla farkli sonuc
+            // veriyordu (3 Aralik 2026). Tur, platform, tarih ve sira secimi aynen gecer.
+            if (!string.IsNullOrWhiteSpace(q.Search))
+            {
+                return await _gameService.GetGamesAsync(new GameQueryParams
+                {
+                    Page = q.Page,
+                    PageSize = q.PageSize,
+                    Search = q.Search,
+                    Genres = q.Genres,
+                    Platforms = q.Platforms,
+                    Ordering = q.Ordering,
+                    Dates = q.Dates,
+                }, userId);
+            }
+
             var query = BuildBaseQuery(q);
 
             int totalCount = await query.CountAsync();
@@ -144,9 +164,9 @@ namespace GGHub.Infrastructure.Services
             // Görüntü olmayan oyunları her zaman dışla (kart gösterimi için zorunlu)
             query = query.Where(g => g.BackgroundImage != null);
 
+            // Arama buraya gelmez (DiscoverAsync basinda ortak aramaya yonlenir).
             bool hasActiveFilters =
-                !string.IsNullOrWhiteSpace(q.Search)
-                || !string.IsNullOrWhiteSpace(q.Genres)
+                !string.IsNullOrWhiteSpace(q.Genres)
                 || !string.IsNullOrWhiteSpace(q.Platforms)
                 || !string.IsNullOrWhiteSpace(q.Dates);
 
@@ -164,22 +184,6 @@ namespace GGHub.Infrastructure.Services
                     // IGDB kaynakli buyuk yapimlarin (konsol ozel, henuz cikmamis) RAWG/Steam
                     // sinyali hic yok; populerlik kaniti TrendScore'dur.
                     || g.TrendScore > 0);
-            }
-
-            if (!string.IsNullOrWhiteSpace(q.Search))
-            {
-                // Kelime bazlı ILIKE (PostgreSQL, büyük/küçük harf duyarsız). Tek parça
-                // "%fc 27%" deseni "EA SPORTS FC™ 27" gibi araya marka işareti girmiş adları
-                // kaçırıyordu ve keşfet ile arama çubuğu FARKLI sonuç veriyordu.
-                // En fazla 8 kelime, kelime basina 40 karakter, % _ \\ kacisli: uc anonim; sinirsiz kelime
-                // sayisi ve ham joker karakterler her istekte tum tabloyu tarayan agir bir sorgu demekti.
-                foreach (var rawToken in q.Search.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(8))
-                {
-                    var token = rawToken.Length > 40 ? rawToken[..40] : rawToken;
-                    var escaped = token.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
-                    var pattern = $"%{escaped}%";
-                    query = query.Where(g => EF.Functions.ILike(g.Name, pattern, "\\"));
-                }
             }
 
             if (!string.IsNullOrWhiteSpace(q.Genres))

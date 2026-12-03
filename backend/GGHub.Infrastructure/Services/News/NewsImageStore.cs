@@ -1,6 +1,7 @@
 using Amazon.S3;
 using Amazon.S3.Model;
 using GGHub.Application.Interfaces;
+using GGHub.Core.Specifications;
 using GGHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -66,37 +67,78 @@ namespace GGHub.Infrastructure.Services.News
         public sealed record CatalogMatch(int GameId, string Name, string ImageUrl);
 
         /// <summary>
-        /// Oyunu katalogda TAM ad olarak arar (ILIKE, trigram indeksi kullanir): once resmi ad, sonra
-        /// kaynaklardaki bicim ("Grand Theft Auto VI", sonra "GTA 6"). Kaynaklarda iki addan biri gecmiyorsa
-        /// aranmaz: model uydurdugu bir adla yanlis oyuna baglamasin. Ayni adli birden fazla kayitta
-        /// gundemdeki ve en cok eklenen secilir.
+        /// Haberin oyununu katalogda bulur. Kaynaklarda iki addan biri gecmiyorsa aranmaz: model
+        /// uydurdugu bir adla yanlis oyuna baglamasin. Sira:
+        ///   1) Tam ad: resmi ad, sonra kaynaklardaki bicim (yazim farklari sayilmaz).
+        ///   2) Katalogda yoksa canli katalogdan (IGDB) TAM adla getir ve ekle.
+        ///   3) Kisaltma ya da yakin ad ("GTA 6" -> Grand Theft Auto VI), siki kurallarla.
+        /// Ikinci adim ucuncuden ONCE: 3 Aralik 2026'da Marvel's Iron Man katalogda yoktu, ucuncu adim
+        /// haberi adinda ayni kelimeler gecen 2020 cikisli Marvel's Iron Man VR'a bagladi.
         /// </summary>
         public async Task<CatalogMatch?> FindCatalogGameAsync(GGHubDbContext db, string? officialName, string? nameInSources,
-            IReadOnlyList<string> titles, IReadOnlyList<string> bodies, CancellationToken ct)
+            IReadOnlyList<string> titles, IReadOnlyList<string> bodies, CancellationToken ct,
+            IIgdbCatalogService? liveCatalog = null)
         {
             var grounded = (!string.IsNullOrWhiteSpace(nameInSources) && NewsText.NameAppearsIn(nameInSources, titles, bodies))
                 || (!string.IsNullOrWhiteSpace(officialName) && NewsText.NameAppearsIn(officialName, titles, bodies));
             if (!grounded) return null;
 
-            foreach (var name in new[] { officialName, nameInSources }.Distinct())
+            return await ResolveGameAsync(db, new[] { officialName, nameInSources }, ct, liveCatalog);
+        }
+
+        /// <summary>Adin kaynakta gectigi zaten dogrulanmissa: uc adimli eslesme (bkz. FindCatalogGameAsync).</summary>
+        public async Task<CatalogMatch?> ResolveGameAsync(GGHubDbContext db, IEnumerable<string?> gameNames, CancellationToken ct,
+            IIgdbCatalogService? liveCatalog = null)
+        {
+            var names = gameNames
+                .Where(n => !string.IsNullOrWhiteSpace(n) && n!.Length <= 120)
+                .Select(n => n!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var name in names)
             {
-                var match = await FindExactAsync(db, name, ct);
+                var match = await FindByExactNameAsync(db, name, ct);
+                if (match != null) return match;
+            }
+
+            if (liveCatalog != null)
+            {
+                foreach (var name in names)
+                {
+                    try
+                    {
+                        var (game, added) = await liveCatalog.IngestExactNameAsync(name, ct);
+                        if (game?.BackgroundImage is { Length: > 0 } image)
+                        {
+                            if (added) _logger.LogInformation("[News] Katalogda olmayan oyun haberden eklendi: {Name} (#{Id}).", game.Name, game.Id);
+                            return new CatalogMatch(game.Id, game.Name, image);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // Canli katalog erisilemezse haber oyunsuz yazilir; yanlis oyuna baglanmaz.
+                        _logger.LogWarning(ex, "[News] Canli katalog sorgusu basarisiz: {Name}", name);
+                    }
+                }
+            }
+
+            foreach (var name in names)
+            {
+                var match = await FindCloseAsync(db, name, ct);
                 if (match != null) return match;
             }
             return null;
         }
 
         /// <summary>
-        /// Once tam ad (ILIKE, trigram indeksi). Bulunamazsa sitenin ortak oyun aramasi (GameSearch):
-        /// "GTA 6" -> Grand Theft Auto VI, "Baldur's Gate 3" -> Baldur's Gate III, aksan ve kesme isareti
-        /// farklari. Yanlis oyuna baglanmasin diye sorgunun HER kelimesi adda ya da uretilmis anahtarlarda
-        /// tam olarak bulunmali ve adda en fazla 2 fazla kelime olabilir (kisaltma/takma adla eslesme haric).
-        /// Esitlikte bilinen oyun kazanir (GameSearch.Score populerligi de tartar).
+        /// Ad tam olarak esit: once ILIKE (trigram indeksi), sonra arama kelimeleri uzerinden
+        /// ("Marvel's Iron-Man" == "Marvel's Iron Man"). Ayni adli birden fazla kayitta gundemdeki
+        /// ve en cok eklenen secilir.
         /// </summary>
-        private static async Task<CatalogMatch?> FindExactAsync(GGHubDbContext db, string? gameName, CancellationToken ct)
+        private static async Task<CatalogMatch?> FindByExactNameAsync(GGHubDbContext db, string gameName, CancellationToken ct)
         {
-            if (string.IsNullOrWhiteSpace(gameName) || gameName.Length > 120) return null;
-            var escaped = gameName.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+            var escaped = gameName.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
             var withImage = db.Games.AsNoTracking().Where(g => g.BackgroundImage != null && g.BackgroundImage != "");
 
             var exact = await withImage
@@ -107,32 +149,138 @@ namespace GGHub.Infrastructure.Services.News
                 .FirstOrDefaultAsync(ct);
             if (exact != null) return new CatalogMatch(exact.Id, exact.Name, exact.BackgroundImage!);
 
+            var normalized = GameSearchKeys.NormalizeName(gameName);
+            if (normalized.Length == 0) return null;
+            var prefix = $"{GameSearchKeys.VersionPrefix} {normalized} |";
+
+            var sameWords = await withImage
+                .Where(g => g.SearchText != null && g.SearchText.StartsWith(prefix))
+                .OrderByDescending(g => g.HypeScore)
+                .ThenByDescending(g => g.RawgAdded ?? 0)
+                .Select(g => new { g.Id, g.Name, g.BackgroundImage })
+                .FirstOrDefaultAsync(ct);
+            return sameWords is null ? null : new CatalogMatch(sameWords.Id, sameWords.Name, sameWords.BackgroundImage!);
+        }
+
+        /// <summary>
+        /// Sitenin ortak oyun aramasi (GameSearch): "GTA 6" -> Grand Theft Auto VI, "Baldur's Gate 3" ->
+        /// Baldur's Gate III, "The Witcher 3" -> The Witcher 3: Wild Hunt. Yanlis oyuna baglanmasin diye:
+        ///   - sorgunun HER kelimesi adda ya da uretilmis anahtarlarda tam olarak bulunmali,
+        ///   - adda en fazla 2 fazla kelime olabilir (kisaltma/takma adla eslesme haric),
+        ///   - fazla kelime baska bir oyunu gosteriyorsa eslesme yok: devam numarasi ("Hades" -> "Hades II"
+        ///     degil) ya da surum isareti ("Marvel's Iron Man" -> "Marvel's Iron Man VR" degil).
+        /// Esitlikte bilinen oyun kazanir (GameSearch.Score populerligi de tartar).
+        /// </summary>
+        private static async Task<CatalogMatch?> FindCloseAsync(GGHubDbContext db, string gameName, CancellationToken ct)
+        {
             var parsed = GameSearch.Parse(gameName);
             if (parsed.IsEmpty) return null;
 
-            var candidates = await GameSearch.Project(GameSearch.WhereMatches(withImage, parsed.Tokens))
-                .OrderByDescending(c => c.HypeScore)
+            var withImage = db.Games.AsNoTracking().Where(g => g.BackgroundImage != null && g.BackgroundImage != "");
+            var candidates = await GameSearch.Project(GameSearch.WhereMatches(withImage, parsed.Tokens)
+                    .OrderByDescending(g => g.HypeScore)
+                    .ThenByDescending(g => g.RawgAdded ?? 0))
                 .Take(40)
                 .ToListAsync(ct);
 
-            GameSearch.Candidate? best = null;
-            var bestScore = double.MinValue;
-            foreach (var c in candidates)
-            {
-                var text = c.SearchText ?? GGHub.Core.Specifications.GameSearchKeys.Build(c.Name) ?? string.Empty;
-                var parts = text.Split('|');
-                var nameWords = parts.Length > 1 ? parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet() : new HashSet<string>();
-                var otherWords = parts.Skip(2).SelectMany(p => p.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToHashSet();
-
-                if (!parsed.Tokens.All(t => nameWords.Contains(t) || otherWords.Contains(t))) continue;
-                var viaShortForm = parsed.Tokens.Any(t => !nameWords.Contains(t));
-                if (!viaShortForm && nameWords.Count > parsed.Tokens.Count + 2) continue;
-
-                var score = GameSearch.Score(c, parsed);
-                if (score > bestScore) { bestScore = score; best = c; }
-            }
+            var best = candidates
+                .Where(c => IsSameGame(c.SearchText ?? GameSearchKeys.Build(c.Name) ?? string.Empty, parsed.Tokens))
+                .Select(c => (Candidate: c, Score: GameSearch.Score(c, parsed)))
+                .OrderByDescending(x => x.Score)
+                .Select(x => x.Candidate)
+                .FirstOrDefault();
 
             return best is null ? null : new CatalogMatch(best.Id, best.Name, best.BackgroundImage!);
+        }
+
+        /// <summary>Adin fazla kelimesi bunlardan biriyse ayni oyunun baska bir surumudur, haberin oyunu degil.</summary>
+        private static readonly HashSet<string> VariantMarkers = new(StringComparer.Ordinal)
+        {
+            "vr", "remastered", "remaster", "remake", "hd", "redux", "definitive", "edition", "demo", "beta",
+            "collection", "trilogy", "bundle", "online", "mobile", "dlc", "expansion", "pack", "soundtrack",
+            "prologue", "goty", "deluxe", "ultimate", "complete", "anniversary", "enhanced", "directors",
+            "classic", "reloaded", "reboot",
+        };
+
+        /// <summary>Arama metni (GameSearchKeys kayit bicimi) sorgudaki oyunla ayni oyun mu. Bkz. FindCloseAsync.</summary>
+        public static bool IsSameGame(string searchText, IReadOnlyList<string> tokens)
+        {
+            var parts = searchText.Split('|');
+            var nameWords = parts.Length > 1
+                ? parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal)
+                : new HashSet<string>(StringComparer.Ordinal);
+            var otherWords = parts.Skip(2).SelectMany(p => p.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .ToHashSet(StringComparer.Ordinal);
+
+            if (!tokens.All(t => nameWords.Contains(t) || otherWords.Contains(t))) return false;
+
+            var viaShortForm = tokens.Any(t => !nameWords.Contains(t));
+            if (!viaShortForm && nameWords.Count > tokens.Count + 2) return false;
+
+            foreach (var word in nameWords)
+            {
+                if (tokens.Contains(word)) continue;
+                if (VariantMarkers.Contains(word)) return false;
+                // Devam numarasi: sorguda rakam/Roma karsiligi yoksa baska oyundur.
+                if (GameSearchKeys.TryNumeral(word, out var value)
+                    && !tokens.Any(t => GameSearchKeys.TryNumeral(t, out var asked) && asked == value))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Mevcut bir haber-oyun bagi yeni kurallara gore supheli mi? Supheliyse haberde gecen adi
+        /// (yeniden aramak icin) doner, degilse null. Supheli sayilma kosulu dar tutuldu:
+        ///   - oyunun tam adi haberde gecmiyor (rakam ve Roma rakami ayni sayilir),
+        ///   - oyunun kisaltmasi ya da takma adi da gecmiyor ("GTA 6" ile baglanan Grand Theft Auto VI kalir),
+        ///   - adin en az yarisini kaplayan kesintisiz bir parcasi haberde geciyor ("marvels iron man"),
+        ///   - ve o parca bugunku kuralla bu oyuna baglanmazdi (eksik kelime "VR", "II" gibi ayirt edici).
+        /// Emin olunamayan her durumda null: yanlis duzeltme, duzeltilmemis hatadan kotudur.
+        /// </summary>
+        public static string? SuspectLinkQuery(string linkedSearchText, IEnumerable<string?> texts)
+        {
+            var parts = linkedSearchText.Split('|');
+            if (parts.Length < 2) return null;
+            var nameWords = parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (nameWords.Length < 2) return null;
+            var shortForms = parts.Skip(2).SelectMany(p => p.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToList();
+
+            static string Canon(string word) => GameSearchKeys.TryNumeral(word, out var value) ? value.ToString() : word;
+
+            var lines = texts
+                .Select(t => GameSearchKeys.Tokenize(t))
+                .Where(words => words.Count > 0)
+                .Select(words => (Raw: words.ToHashSet(StringComparer.Ordinal), Phrase: " " + string.Join(' ', words.Select(Canon)) + " "))
+                .ToList();
+            if (lines.Count == 0) return null;
+
+            bool Appears(IEnumerable<string> words)
+            {
+                var phrase = " " + string.Join(' ', words.Select(Canon)) + " ";
+                return lines.Any(l => l.Phrase.Contains(phrase, StringComparison.Ordinal));
+            }
+
+            if (Appears(nameWords)) return null;
+            if (shortForms.Any(k => k.Length >= 2 && lines.Any(l => l.Raw.Contains(k)))) return null;
+
+            for (var length = nameWords.Length - 1; length >= 1; length--)
+            {
+                if (length * 2 < nameWords.Length) break;
+                if (length < 2 && nameWords.Length > 2) break;
+
+                for (var start = 0; start + length <= nameWords.Length; start++)
+                {
+                    var run = nameWords.Skip(start).Take(length).ToList();
+                    if (run.Sum(w => w.Length) < 4 || !Appears(run)) continue;
+                    return IsSameGame(linkedSearchText, run) ? null : string.Join(' ', run);
+                }
+            }
+
+            return null;
         }
 
         /// <summary>Gorsel uretir, WebP'ye cevirir, R2'ye yazar. Basarisizsa null.</summary>

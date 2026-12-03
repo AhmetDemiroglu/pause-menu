@@ -426,6 +426,117 @@ namespace GGHub.Infrastructure.Services
             return added;
         }
 
+        /// <summary>
+        /// Henuz cikmamis ve beklenen oyunlar: tarihi hic olmayan ya da yalniz yil/ceyrek olarak
+        /// duyurulmus yapimlar. Takvim senkronu (SyncReleaseWindowAsync) yalniz GUN bazli tam tarihi
+        /// olan cikislari gorur; "2027" diye duyurulan oyun o taramaya hic girmez. Olculdu (3 Aralik
+        /// 2026): Marvel's Iron Man IGDB'de kapagi ve bekleyeni olan bir kayitti, cikis tarihi yalniz
+        /// "2027" oldugu icin katalogda yoktu; haber botu haberini 2020 cikisli Iron Man VR'a bagladi.
+        /// Eslik eden kapi: bekleyen kullanici (hypes) esigi ve kapak; erotik tema (42) alinmaz.
+        /// </summary>
+        public async Task<int> SyncAnticipatedAsync(CancellationToken ct = default)
+        {
+            if (!IsConfigured || _settings.AnticipatedMaxGames <= 0) return 0;
+
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var pageSize = Math.Clamp(_settings.PageSize, 1, 500);
+            var minHypes = Math.Max(1, _settings.MinHypes);
+            var added = 0;
+            var linked = 0;
+
+            for (var offset = 0; offset < _settings.AnticipatedMaxGames; offset += pageSize)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var games = await QueryGamesAsync(
+                    $"{GameFields} where (first_release_date = null | first_release_date > {now}) & hypes >= {minHypes} " +
+                    $"& cover != null & version_parent = null & themes != (42); sort hypes desc; limit {pageSize}; offset {offset};", ct);
+                if (games == null || games.Count == 0) break;
+
+                var ids = games.Select(g => g.Id).ToList();
+                var known = (await _context.Games.AsNoTracking()
+                    .Where(g => g.IgdbId != null && ids.Contains(g.IgdbId.Value))
+                    .Select(g => g.IgdbId!.Value)
+                    .ToListAsync(ct)).ToHashSet();
+
+                foreach (var dto in games)
+                {
+                    if (known.Contains(dto.Id)) continue;
+                    if (string.IsNullOrWhiteSpace(dto.Name) || dto.Cover?.ImageId == null) continue;
+                    if (GameTitleMatcher.IsEditionVariant(dto.Name)) continue;
+
+                    try
+                    {
+                        var outcome = await UpsertAsync(dto, ReleasedText(dto), ct);
+                        if (outcome == UpsertOutcome.Added) added++;
+                        else if (outcome == UpsertOutcome.Updated) linked++;
+                    }
+                    catch (DbUpdateException ex)
+                    {
+                        _logger.LogWarning("[IGDB-Beklenen] '{Name}' yazilamadi: {Error}", dto.Name, ex.InnerException?.Message ?? ex.Message);
+                    }
+                    finally
+                    {
+                        _context.ChangeTracker.Clear();
+                    }
+                }
+
+                if (games.Count < pageSize) break;
+                await Task.Delay(_settings.DelayBetweenRequestsMs, ct);
+            }
+
+            if (added > 0 || linked > 0)
+            {
+                _logger.LogInformation("[IGDB-Beklenen] {Added} beklenen oyun eklendi, {Linked} mevcut satir IGDB'ye baglandi.", added, linked);
+            }
+            return added;
+        }
+
+        /// <summary>
+        /// Adi TAM olarak verilen ada esit olan oyunu IGDB'den getirir (yoksa null). Esitlik arama
+        /// kelimeleri uzerinden: kesme isareti, tire, buyuk/kucuk harf fark etmez ("marvels iron man"
+        /// == "Marvel's Iron-Man"), ama fazla kelime kabul edilmez ("... VR" baska oyundur).
+        /// Ayni adla birden fazla kayit varsa beklenen (hypes), sonra en cok oylanan secilir.
+        /// </summary>
+        public async Task<(Game? Game, bool Added)> IngestExactNameAsync(string name, CancellationToken ct = default)
+        {
+            if (!IsConfigured) return (null, false);
+
+            var wanted = GameSearchKeys.NormalizeName(name);
+            if (wanted.Length < 3 || wanted.Length > 120) return (null, false);
+
+            var missCacheKey = $"igdb-exact-miss:{wanted}";
+            if (_cache.TryGetValue(missCacheKey, out _)) return (null, false);
+
+            // Arama terimi normalize edilmis ad: IGDB "Marvels Iron-Man" icin bos, "marvels iron man"
+            // icin dogru kaydi donduruyor (olculdu). Yalniz [a-z0-9 ] icerdigi icin kacis gerekmez.
+            var matches = await QueryGamesAsync($"{GameFields} search \"{wanted}\"; limit 15;", ct);
+            var match = (matches ?? new List<IgdbGameDto>())
+                .Where(m => !string.IsNullOrWhiteSpace(m.Name)
+                    && m.Cover?.ImageId != null
+                    && !GameTitleMatcher.IsEditionVariant(m.Name)
+                    && GameSearchKeys.NormalizeName(m.Name) == wanted)
+                .OrderByDescending(m => m.Hypes ?? 0)
+                .ThenByDescending(m => m.TotalRatingCount ?? 0)
+                .ThenByDescending(m => m.FirstReleaseDate ?? 0)
+                .FirstOrDefault();
+
+            if (match == null)
+            {
+                _cache.Set(missCacheKey, true, TimeSpan.FromMinutes(30));
+                return (null, false);
+            }
+
+            var outcome = await UpsertAsync(match, ReleasedText(match), ct);
+            var game = await _context.Games.AsNoTracking().FirstOrDefaultAsync(g => g.IgdbId == match.Id, ct);
+            return (game, outcome == UpsertOutcome.Added);
+        }
+
+        private static string? ReleasedText(IgdbGameDto dto) =>
+            dto.FirstReleaseDate != null
+                ? DateTimeOffset.FromUnixTimeSeconds(dto.FirstReleaseDate.Value).UtcDateTime.ToString("yyyy-MM-dd")
+                : null;
+
         public async Task<Game?> IngestBySlugOrNameAsync(string slugOrName, CancellationToken ct = default)
         {
             if (!IsConfigured || string.IsNullOrWhiteSpace(slugOrName)) return null;

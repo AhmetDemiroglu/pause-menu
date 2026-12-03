@@ -98,10 +98,13 @@ namespace GGHub.Infrastructure.Services.News
         private readonly IGeminiBudgetService _budget;
         private readonly IAiSettingsProvider _settings;
         private readonly ILogger<NewsIngestRunner> _logger;
+        private readonly IIgdbCatalogService? _liveCatalog;
 
         public NewsIngestRunner(GGHubDbContext db, NewsFeedReader reader, NewsWriter writer, NewsImageStore images,
-            IGeminiService gemini, IGeminiBudgetService budget, IAiSettingsProvider settings, ILogger<NewsIngestRunner> logger)
+            IGeminiService gemini, IGeminiBudgetService budget, IAiSettingsProvider settings, ILogger<NewsIngestRunner> logger,
+            IIgdbCatalogService? liveCatalog = null)
         {
+            _liveCatalog = liveCatalog;
             _db = db;
             _reader = reader;
             _writer = writer;
@@ -568,7 +571,9 @@ namespace GGHub.Infrastructure.Services.News
                 return null;
             }
 
-            var catalog = await _images.FindCatalogGameAsync(_db, draft.GameName, draft.GameNameInSources, titles, bodies, ct);
+            // Deneme turu hicbir sey yazmaz: canli katalogdan oyun ekleme adimi da kapali.
+            var catalog = await _images.FindCatalogGameAsync(_db, draft.GameName, draft.GameNameInSources, titles, bodies, ct,
+                opt.DryRun ? null : _liveCatalog);
 
             if (opt.DryRun)
             {
@@ -739,6 +744,56 @@ namespace GGHub.Infrastructure.Services.News
 
             var skipCutoff = DateTime.UtcNow.AddDays(-7);
             await _db.NewsSkippedItems.Where(s => s.SkippedAt < skipCutoff).ExecuteDeleteAsync(ct);
+        }
+
+        /// <summary>
+        /// Var olan haberlerin oyun bagini bugunku eslesme kurallariyla denetler (--news-relink).
+        /// 3 Aralik 2026 oncesi kural, adinda ayni kelimeler gecen baska bir oyuna baglayabiliyordu
+        /// (Marvel's Iron Man haberi -> Marvel's Iron Man VR). Supheli bagda haberde gecen ad yeniden
+        /// aranir: dogru oyun bulunursa haber ona baglanir, bulunamazsa bag kaldirilir. Model cagrisi yok.
+        /// Katalog gorseli tasiyan haberde gorsel de yeni oyununkiyle degisir.
+        /// </summary>
+        public async Task<List<string>> RelinkGamesAsync(int days, bool dryRun, CancellationToken ct)
+        {
+            var since = DateTime.UtcNow.AddDays(-Math.Clamp(days, 1, 365));
+            var articles = await _db.NewsArticles
+                .Include(a => a.Sources)
+                .Where(a => a.GameId != null && a.PublishedAt >= since)
+                .OrderBy(a => a.Id)
+                .ToListAsync(ct);
+
+            var gameIds = articles.Select(a => a.GameId!.Value).Distinct().ToList();
+            var games = await _db.Games.AsNoTracking()
+                .Where(g => gameIds.Contains(g.Id))
+                .Select(g => new { g.Id, g.Name, g.SearchText, g.BackgroundImage })
+                .ToDictionaryAsync(g => g.Id, ct);
+
+            var changes = new List<string>();
+            foreach (var article in articles)
+            {
+                if (!games.TryGetValue(article.GameId!.Value, out var linked)) continue;
+
+                var texts = new[] { article.TitleEn, article.TitleTr, article.SummaryEn, article.SummaryTr, article.BodyEn, article.BodyTr }
+                    .Concat(article.Sources.Select(s => s.OriginalTitle));
+                var searchText = linked.SearchText ?? GGHub.Core.Specifications.GameSearchKeys.Build(linked.Name) ?? string.Empty;
+                var nameInArticle = NewsImageStore.SuspectLinkQuery(searchText, texts);
+                if (nameInArticle == null) continue;
+
+                var match = await _images.ResolveGameAsync(_db, new[] { nameInArticle }, ct, dryRun ? null : _liveCatalog);
+                if (match?.GameId == article.GameId) continue;
+
+                changes.Add($"#{article.Id} {article.TitleEn}: {linked.Name} -> {match?.Name ?? "(oyun bagi kaldirilir)"}");
+                if (dryRun) continue;
+
+                if (match != null && article.ImageKind == NewsImageKind.Catalog && article.ImageUrl == linked.BackgroundImage)
+                {
+                    article.ImageUrl = match.ImageUrl;
+                }
+                article.GameId = match?.GameId;
+            }
+
+            if (!dryRun && changes.Count > 0) await _db.SaveChangesAsync(ct);
+            return changes;
         }
 
         /// <summary>

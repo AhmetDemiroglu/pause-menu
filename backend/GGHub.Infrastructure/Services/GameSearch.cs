@@ -107,6 +107,7 @@ namespace GGHub.Infrastructure.Services
             var text = candidate.SearchText ?? GameSearchKeys.Build(candidate.Name) ?? string.Empty;
             var (nameWords, keyWords, aliasWords) = SplitSearchText(text);
             var normalizedName = string.Join(' ', nameWords);
+            var collapsedName = string.Concat(nameWords);
 
             double score = 0;
             var allExact = true;
@@ -133,6 +134,9 @@ namespace GGHub.Infrastructure.Services
                         var coverage = (double)token.Length / prefixWord.Length;
                         score += (isLast ? 8 : 5) * coverage;
                     }
+                    // Bitisik yazim: "ironman" -> "Iron Man". Kelime basi eslesmez ama adin bosluksuz
+                    // halinde gecer; tek kelimesi tutan baska bir oyunun onune gecmeli.
+                    else if (IsJoinedMatch(collapsedName, token)) score += 9;
                     else if (normalizedName.Contains(token, StringComparison.Ordinal)) score += 2;
                 }
             }
@@ -140,6 +144,8 @@ namespace GGHub.Infrastructure.Services
             // Her kelime tam oturuyorsa guclu bonus: "gta v" GTA V'yi, "vi" ile baslayan GTA VI'nin onune koyar.
             if (allExact && parsed.Tokens.Count > 0) score += 30;
             if (normalizedName == parsed.NormalizedQuery) score += 30;
+            // Bosluklar disinda ayni ad: "marvels ironman" -> "Marvel's Iron Man" (VR surumunun onunde).
+            else if (collapsedName == string.Concat(parsed.Tokens)) score += 24;
             else if (normalizedName.StartsWith(parsed.NormalizedQuery + " ", StringComparison.Ordinal)) score += 6;
 
             foreach (var year in parsed.Years)
@@ -150,6 +156,34 @@ namespace GGHub.Infrastructure.Services
             }
 
             return score + Popularity(candidate);
+        }
+
+        private static bool IsJoinedMatch(string collapsedName, string token) =>
+            token.Length >= 5 && collapsedName.Contains(token, StringComparison.Ordinal);
+
+        /// <summary>
+        /// Sorgunun kac kelimesi bu oyunda karsilik buluyor (kelime basi ya da bitisik yazim).
+        /// "Bir kelime tutmasa da olur" kademesinde siralamanin ilk olcutu: iki kelimesi tutan oyun,
+        /// tek kelimesi tutan daha populer oyunun onunde durur.
+        /// </summary>
+        public static int Coverage(Candidate candidate, ParsedQuery parsed)
+        {
+            var text = candidate.SearchText ?? GameSearchKeys.Build(candidate.Name) ?? string.Empty;
+            var (nameWords, keyWords, aliasWords) = SplitSearchText(text);
+            var collapsedName = string.Concat(nameWords);
+
+            var covered = 0;
+            foreach (var token in parsed.Tokens)
+            {
+                if (nameWords.Any(w => w.StartsWith(token, StringComparison.Ordinal))
+                    || keyWords.Any(w => w.StartsWith(token, StringComparison.Ordinal))
+                    || aliasWords.Any(w => w.StartsWith(token, StringComparison.Ordinal))
+                    || IsJoinedMatch(collapsedName, token))
+                {
+                    covered++;
+                }
+            }
+            return covered;
         }
 
         /// <summary>

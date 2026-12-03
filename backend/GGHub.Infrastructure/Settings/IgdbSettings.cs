@@ -46,6 +46,12 @@
         /// </summary>
         public int MinHypes { get; set; } = 3;
 
+        /// <summary>
+        /// Beklenen oyun taramasinin (SyncAnticipatedAsync) kosu basi ust siniri. 3 Aralik 2026 olcumu:
+        /// MinHypes = 3 ile IGDB'de 1.658 cikmamis oyun var. 0 taramayi kapatir.
+        /// </summary>
+        public int AnticipatedMaxGames { get; set; } = 3000;
+
         public int RunIntervalHours { get; set; } = 12;
 
         /// <summary>

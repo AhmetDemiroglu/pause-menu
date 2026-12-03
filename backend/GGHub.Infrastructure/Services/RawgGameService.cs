@@ -264,18 +264,126 @@ namespace GGHub.Infrastructure.Services
         /// </summary>
         public async Task<PaginatedResult<GameDto>> GetGamesAsync(GameQueryParams queryParams, int? userId = null)
         {
-            var query = _context.Games.AsNoTracking()
-                .Where(g => g.BackgroundImage != null);
-
-            // Ust cubuk aramasiyla AYNI eslesme (GameSearch): kelime basi + kisaltma + rakam
-            // karsiliklari. "listeye ekle" modalinda "gta 6" de Grand Theft Auto VI'yi bulur.
-            GameSearch.ParsedQuery? parsedSearch = null;
+            // Arama varsa TEK yol: GameSearchEngine. Ust cubuk, kesfet ve "listeye ekle" ayni
+            // oyunlari ayni sirayla gorur ("marvels", "marvel's", "marvel’s" ayni sonuc).
             if (!string.IsNullOrWhiteSpace(queryParams.Search))
             {
-                parsedSearch = GameSearch.Parse(queryParams.Search);
-                query = GameSearch.WhereMatches(query, parsedSearch.Tokens);
+                return await SearchGamesAsync(queryParams, userId);
             }
 
+            var query = ApplyFilters(
+                _context.Games.AsNoTracking().Where(g => g.BackgroundImage != null), queryParams);
+
+            int totalCount = await query.CountAsync();
+
+            IOrderedQueryable<Game> ordered = ApplyExplicitOrdering(query, queryParams.Ordering)
+                ?? query.OrderByDescending(g => g.Rating ?? 0).ThenByDescending(g => g.RawgAdded ?? 0);
+
+            var games = await SelectRows(ordered
+                    .Skip((queryParams.Page - 1) * queryParams.PageSize)
+                    .Take(queryParams.PageSize))
+                .ToListAsync();
+
+            return await ToPageAsync(games, totalCount, queryParams, userId);
+        }
+
+        /// <summary>
+        /// Aramali liste. Eslesme ve sira GameSearchEngine'den gelir; tur/platform/tarih suzgecleri
+        /// aramanin kostugu kumeyi daraltir. Sira secilmemisse uyum sirasi (ust cubukla ayni), secilmisse
+        /// eslesen oyunlar o siraya gore dizilir. En fazla GameSearchEngine.PoolSize sonuc sayfalanir.
+        /// </summary>
+        private async Task<PaginatedResult<GameDto>> SearchGamesAsync(GameQueryParams queryParams, int? userId)
+        {
+            var parsed = GameSearch.Parse(queryParams.Search);
+            if (parsed.IsEmpty)
+            {
+                return await ToPageAsync(new List<GameRow>(), 0, queryParams, userId);
+            }
+
+            // Kart gorsel ister; arka plan gorseli olmayan oyunda kapak kullanilir (ust cubuk da
+            // kapagi gosteriyor). Ikisi de yoksa oyun yalniz ust cubukta cikar.
+            var scope = ApplyFilters(
+                _context.Games.AsNoTracking().Where(g => g.BackgroundImage != null || g.CoverImage != null), queryParams);
+
+            var result = await GameSearchEngine.RankAsync(_context, scope, parsed);
+
+            if (queryParams.Page == 1)
+            {
+                var need = GameSearchEngine.NeedsLiveCatalog(parsed, result);
+                if (need != GameSearchEngine.LiveCatalogNeed.None
+                    && await TryLiveCatalogIngestAsync(queryParams.Search!, need == GameSearchEngine.LiveCatalogNeed.ExactNameOnly) > 0)
+                {
+                    result = await GameSearchEngine.RankAsync(_context, scope, parsed);
+                }
+            }
+
+            var rankedIds = result.Items.Select(c => c.Id).ToList();
+            var matched = _context.Games.AsNoTracking().Where(g => rankedIds.Contains(g.Id));
+            var explicitOrder = ApplyExplicitOrdering(matched, queryParams.Ordering);
+            var skip = (queryParams.Page - 1) * queryParams.PageSize;
+
+            List<GameRow> rows;
+            if (explicitOrder != null)
+            {
+                rows = await SelectRows(explicitOrder.ThenBy(g => g.Id).Skip(skip).Take(queryParams.PageSize)).ToListAsync();
+            }
+            else
+            {
+                var pageIds = rankedIds.Skip(skip).Take(queryParams.PageSize).ToList();
+                var position = pageIds.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
+                rows = pageIds.Count == 0
+                    ? new List<GameRow>()
+                    : (await SelectRows(_context.Games.AsNoTracking().Where(g => pageIds.Contains(g.Id))).ToListAsync())
+                        .OrderBy(r => position[r.Id])
+                        .ToList();
+            }
+
+            return await ToPageAsync(rows, rankedIds.Count, queryParams, userId);
+        }
+
+        /// <summary>
+        /// Arama katalogda oyunu bulamadiginda Steam ve IGDB'ye sorar, eksik oyunu ekler.
+        /// "Anomaly President" sinifi vaka: oyun Steam'de gercek, RAWG kataloğunda yok.
+        /// Canli adim surec geneli tavanla sinirli (CatalogLiveLimiter): anonim aramada rastgele
+        /// terim gonderen bir bot her istekte Steam + IGDB cagrisi ve 6'ya kadar satir ekletiyordu.
+        /// exactNameOnly: serinin baska oyunlari katalogdayken yalniz tam adi tutan oyun, yalniz
+        /// IGDB'den eklenir (Steam aramasi hayran yapimi kopyalar getiriyordu).
+        /// </summary>
+        public async Task<int> TryLiveCatalogIngestAsync(string searchTerm, bool exactNameOnly)
+        {
+            var term = (searchTerm ?? string.Empty).Trim();
+            if (!CatalogLiveLimiter.IsPlausibleSearchTerm(term) || !CatalogLiveLimiter.TryAcquire()) return 0;
+
+            try
+            {
+                if (exactNameOnly)
+                {
+                    var (_, added) = await _igdbCatalog.IngestExactNameAsync(term);
+                    return added ? 1 : 0;
+                }
+
+                var ingestedCount = 0;
+
+                // Steam: PC oyunlari (magaza sayfasi olan her sey).
+                if (_steamSettings.OnDemandEnabled)
+                    ingestedCount += await _steamCatalog.SearchAndIngestAsync(term, _steamSettings.OnDemandMaxIngest);
+
+                // IGDB: Steam'in kapsamadigi konsol yapimlari + RAWG coktugunde yedek kaynak.
+                // Iki kaynak birbirinin bosluklarini kapatiyor.
+                ingestedCount += await _igdbCatalog.SearchAndIngestAsync(term, 3);
+                return ingestedCount;
+            }
+            catch (Exception ex)
+            {
+                // Arama asla canli katalog yuzunden dusmez.
+                _logger.LogWarning(ex, "[RawgGameService] Canli katalog aramasi basarisiz ({Term}).", term);
+                _context.ChangeTracker.Clear();
+                return 0;
+            }
+        }
+
+        private static IQueryable<Game> ApplyFilters(IQueryable<Game> query, GameQueryParams queryParams)
+        {
             if (!string.IsNullOrWhiteSpace(queryParams.Genres))
             {
                 var slug = NormalizeFilterSlug(queryParams.Genres.Trim(), DiscoverService.GenreIdToSlug);
@@ -304,67 +412,53 @@ namespace GGHub.Infrastructure.Services
                 }
             }
 
-            int totalCount = await query.CountAsync();
+            return query;
+        }
 
-            // On-demand Steam tamamlama: arama DB'de yeterli sonuc bulamadiysa (ilk sayfada)
-            // Steam magazasinda ara, eksik oyunlari ingest et ve DB sorgusunu BIR kez tekrarla.
-            // "Anomaly President" sinifi vaka: oyun Steam'de gercek, RAWG kataloğunda yok.
-            // SearchAndIngestAsync hatalari sessizce yutar; arama asla Steam yuzunden dusmez.
-            // Canli adim surec geneli tavanla sinirli (CatalogLiveLimiter): anonim aramada rastgele
-            // terim gonderen bir bot her istekte Steam + IGDB cagrisi ve 6'ya kadar satir ekletiyordu.
-            if (!string.IsNullOrWhiteSpace(queryParams.Search)
-                && queryParams.Page == 1
-                && totalCount < 3
-                && CatalogLiveLimiter.IsPlausibleSearchTerm(queryParams.Search.Trim())
-                && CatalogLiveLimiter.TryAcquire())
-            {
-                var term = queryParams.Search.Trim();
-                var ingestedCount = 0;
+        /// <summary>Kullanicinin sectigi sira. Secilmemisse (ya da "relevance") null: cagiran varsayilanini uygular.</summary>
+        private static IOrderedQueryable<Game>? ApplyExplicitOrdering(IQueryable<Game> query, string? ordering) => ordering switch
+        {
+            "-metacritic" => query.OrderByDescending(g => g.Metacritic ?? 0).ThenByDescending(g => g.Rating ?? 0),
+            "-released"   => query.OrderByDescending(g => g.Released ?? "0000-00-00"),
+            "-added"      => query.OrderByDescending(g => g.RawgAdded ?? 0),
+            "-rating"     => query.OrderByDescending(g => g.Rating ?? 0),
+            "name"        => query.OrderBy(g => g.Name),
+            "-name"       => query.OrderByDescending(g => g.Name),
+            "-trending"   => query.OrderByDescending(g => g.TrendScore).ThenByDescending(g => g.Metacritic ?? 0),
+            _             => null,
+        };
 
-                // Steam: PC oyunlari (magaza sayfasi olan her sey).
-                if (_steamSettings.OnDemandEnabled)
-                    ingestedCount += await _steamCatalog.SearchAndIngestAsync(term, _steamSettings.OnDemandMaxIngest);
+        private sealed class GameRow
+        {
+            public int Id { get; init; }
+            public int RawgId { get; init; }
+            public string Slug { get; init; } = string.Empty;
+            public string Name { get; init; } = string.Empty;
+            public string? Released { get; init; }
+            public string? BackgroundImage { get; init; }
+            public string? CoverImage { get; init; }
+            public double? Rating { get; init; }
+            public int? Metacritic { get; init; }
+            public double AverageRating { get; init; }
+            public int RatingCount { get; init; }
+            public double? IgdbRating { get; init; }
+            public int? IgdbRatingCount { get; init; }
+            public string? GenresJson { get; init; }
+            public string? PlatformsJson { get; init; }
+        }
 
-                // IGDB: Steam'in kapsamadigi konsol yapimlari + RAWG coktugunde yedek kaynak.
-                // Iki kaynak birbirinin bosluklarini kapatiyor.
-                ingestedCount += await _igdbCatalog.SearchAndIngestAsync(term, 3);
+        private static IQueryable<GameRow> SelectRows(IQueryable<Game> query) => query.Select(g => new GameRow
+        {
+            Id = g.Id, RawgId = g.RawgId, Slug = g.Slug, Name = g.Name, Released = g.Released,
+            BackgroundImage = g.BackgroundImage, CoverImage = g.CoverImage, Rating = g.Rating, Metacritic = g.Metacritic,
+            AverageRating = g.AverageRating, RatingCount = g.RatingCount, IgdbRating = g.IgdbRating,
+            IgdbRatingCount = g.IgdbRatingCount, GenresJson = g.GenresJson, PlatformsJson = g.PlatformsJson,
+        });
 
-                if (ingestedCount > 0)
-                {
-                    totalCount = await query.CountAsync();
-                }
-            }
-
-            IOrderedQueryable<Game> ordered = queryParams.Ordering switch
-            {
-                "-metacritic" => query.OrderByDescending(g => g.Metacritic ?? 0).ThenByDescending(g => g.Rating ?? 0),
-                "-released"   => query.OrderByDescending(g => g.Released ?? "0000-00-00"),
-                "-added"      => query.OrderByDescending(g => g.RawgAdded ?? 0),
-                "-rating"     => query.OrderByDescending(g => g.Rating ?? 0),
-                "name"        => query.OrderBy(g => g.Name),
-                // Aramada varsayilan sira: tam ad eslesmesi, sonra bilinirlik. Puana gore siralama
-                // henuz cikmamis (puansiz) buyuk yapimlari listenin sonuna atiyordu.
-                _ when parsedSearch is { IsEmpty: false } => query
-                    .OrderByDescending(g => g.SearchText != null && g.SearchText.StartsWith(GameSearch.ExactNamePrefix(parsedSearch)))
-                    .ThenByDescending(g => g.HypeScore)
-                    .ThenByDescending(g => g.RawgAdded ?? 0),
-                _             => query.OrderByDescending(g => g.Rating ?? 0).ThenByDescending(g => g.RawgAdded ?? 0),
-            };
-
-            var games = await ordered
-                .Skip((queryParams.Page - 1) * queryParams.PageSize)
-                .Take(queryParams.PageSize)
-                .Select(g => new
-                {
-                    g.Id, g.RawgId, g.Slug, g.Name, g.Released,
-                    g.BackgroundImage, g.Rating, g.Metacritic,
-                    g.AverageRating, g.RatingCount, g.IgdbRating, g.IgdbRatingCount,
-                    g.GenresJson, g.PlatformsJson,
-                })
-                .ToListAsync();
-
+        private async Task<PaginatedResult<GameDto>> ToPageAsync(List<GameRow> games, int totalCount, GameQueryParams queryParams, int? userId)
+        {
             var wishlistSet = new HashSet<int>();
-            if (userId.HasValue)
+            if (userId.HasValue && games.Count > 0)
             {
                 var ids = await _context.UserLists
                     .Where(l => l.UserId == userId && l.Type == UserListType.Wishlist)
@@ -381,7 +475,7 @@ namespace GGHub.Infrastructure.Services
                 Slug              = g.Slug,
                 Name              = g.Name,
                 Released          = g.Released,
-                BackgroundImage   = g.BackgroundImage,
+                BackgroundImage   = g.BackgroundImage ?? g.CoverImage,
                 Rating            = g.Rating,
                 Metacritic        = g.Metacritic,
                 GghubRating       = g.AverageRating,

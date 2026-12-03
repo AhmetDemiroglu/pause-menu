@@ -11,5 +11,13 @@ namespace GGHub.Application.Interfaces
         Task<Game> GetOrCreateGameByRawgIdAsync(int rawgId);
         Task<string> TranslateGameDescriptionAsync(int gameId);
         Task<Game> EnsureGameExistsAsync(int rawgId, object? rawgDto = null);
+
+        /// <summary>
+        /// Arama katalogda oyunu bulamadiginda canli kataloglara (Steam, IGDB) sorar ve eksik oyunu
+        /// ekler. Eklenen oyun sayisini doner. exactNameOnly: yalniz adi tam olarak terime esit olan
+        /// oyun eklenir (serinin baska oyunlari zaten katalogdayken). Surec geneli tavana tabidir;
+        /// tavan doluysa ya da kaynak erisilemezse 0 doner, arama asla bu yuzden dusmez.
+        /// </summary>
+        Task<int> TryLiveCatalogIngestAsync(string searchTerm, bool exactNameOnly);
     }
 }

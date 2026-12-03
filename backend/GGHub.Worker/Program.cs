@@ -319,6 +319,22 @@ if (args.Contains("--news-dedupe"))
     return 0;
 }
 
+// "--news-relink [--days N] [--dry-run]": haberlerin oyun bagini bugunku kurallarla denetler; yanlis oyuna
+// baglanmis haberi dogru oyuna baglar, dogru oyun yoksa bagi kaldirir. Once --dry-run ile listeye bak.
+if (args.Contains("--news-relink"))
+{
+    var di = Array.IndexOf(args, "--days");
+    var relinkDays = di >= 0 && di + 1 < args.Length && int.TryParse(args[di + 1], out var d) ? d : 30;
+    var relinkDry = args.Contains("--dry-run");
+    using var relinkScope = host.Services.CreateScope();
+    var relinker = relinkScope.ServiceProvider.GetRequiredService<NewsIngestRunner>();
+    using var relinkCts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+    var relinked = await relinker.RelinkGamesAsync(relinkDays, relinkDry, relinkCts.Token);
+    foreach (var line in relinked) Console.WriteLine(line);
+    Console.WriteLine($"Duzeltilen bag: {relinked.Count}{(relinkDry ? " (kuru kosu, hicbir sey degismedi)" : "")}");
+    return 0;
+}
+
 // "--news-fix-images [--limit N] [--dry-run]": gorselsiz ve ayni katalog gorselini tekrar eden haberlere gorsel uretir.
 if (args.Contains("--news-fix-images"))
 {

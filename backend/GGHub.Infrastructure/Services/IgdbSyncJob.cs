@@ -53,6 +53,11 @@ namespace GGHub.Infrastructure.Services
                     // sorgu) ve kullanicinin gundemde gormeyi bekledigi oyunlari once getirir.
                     await service.SyncPopularAsync(100, stoppingToken);
 
+                    // Tam gunu belli olmayan duyurulmus oyunlar ("2027", "TBA"): takvim taramasi
+                    // bunlari gormez. Populerlerden hemen sonra: ilk kosu ~1.700 kayit, sonrakiler
+                    // yalniz yeni duyurulanlar.
+                    await service.SyncAnticipatedAsync(stoppingToken);
+
                     await service.SyncReleaseWindowAsync(stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
