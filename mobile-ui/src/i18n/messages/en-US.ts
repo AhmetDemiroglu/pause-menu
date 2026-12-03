@@ -1458,6 +1458,8 @@ export const enUSMessages = {
         linkGame: "Go to game",
         linkOpen: "Open link",
         countdownLabel: "RELEASES IN",
+        pending: "RELEASE DATE TBA",
+        pendingYear: "RELEASE {year} · DATE TBA",
         released: "OUT NOW",
         units: {
             years: "YEARS",

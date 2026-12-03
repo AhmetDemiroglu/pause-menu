@@ -1456,6 +1456,8 @@ export const trMessages = {
         linkGame: "Oyuna git",
         linkOpen: "Bağlantıyı aç",
         countdownLabel: "ÇIKIŞA KALAN",
+        pending: "ÇIKIŞ TARİHİ BEKLENİYOR",
+        pendingYear: "ÇIKIŞ {year} · GÜN BEKLENİYOR",
         released: "ÇIKTI!",
         units: {
             years: "YIL",

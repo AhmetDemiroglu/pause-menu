@@ -507,6 +507,16 @@ function StoryFace({
           offsetMs={offsetMs}
           fontFamily={fontFamily}
         />
+      ) : item.countdownPending ? (
+        <StoryCountdown
+          key={`pending-${item.id}`}
+          countdown={item.countdownPending}
+          pending={{ year: item.countdownPending.year ?? null }}
+          stageWidth={stageWidth}
+          stageHeight={stageHeight}
+          offsetMs={offsetMs}
+          fontFamily={fontFamily}
+        />
       ) : null}
 
       <View style={[styles.top, { paddingTop: topInset + 10, opacity: chromeHidden ? 0 : 1 }]} pointerEvents="box-none">

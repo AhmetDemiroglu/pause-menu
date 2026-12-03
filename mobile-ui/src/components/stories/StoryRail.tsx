@@ -86,7 +86,10 @@ export function StoryRail() {
             ? badge.unit === 'done'
               ? t.badge.done
               : t.badge[badge.unit].replace('{count}', String(badge.value))
-            : null;
+            : // Kesin tarih yok, yalniz yil belli: rozet "2027".
+              ring.releaseYear
+              ? String(ring.releaseYear)
+              : null;
           const image = storyRingImage(ring.imageUrl);
 
           return (
