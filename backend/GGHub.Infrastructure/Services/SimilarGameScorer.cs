@@ -245,7 +245,9 @@ namespace GGHub.Infrastructure.Services
             if (g.Metacritic != null) best = Math.Max(best, g.Metacritic.Value / 100.0);
             if (g.IgdbRating != null) best = Math.Max(best, g.IgdbRating.Value / 100.0);
             if (g.Rating != null) best = Math.Max(best, g.Rating.Value / 5.0);
-            if (g.RatingCount >= 3) best = Math.Max(best, g.AverageRating / 5.0);
+            // Site incelemeleri 1-10 arasi (ReviewForCreationDto). 5'e bolununce 3+ incelemesi olan
+            // her oyun kalite tavanini iki kat asiyor, hicbir benzerligi olmadan her listeye giriyordu.
+            if (g.RatingCount >= 3) best = Math.Max(best, Math.Min(1.0, g.AverageRating / 10.0));
             return best < 0 ? 0.3 : best;
         }
 

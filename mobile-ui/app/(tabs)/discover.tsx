@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import { AppTopBar } from '@/src/components/shell';
 import { useTheme } from '@/src/hooks/use-theme';
 import { useLocale } from '@/src/hooks/use-locale';
 import { useTabBarHeight } from '@/src/hooks/use-tab-bar-height';
+import { useDebounce } from '@/src/hooks/use-debounce';
 import { FontSize, Spacing, BorderRadius } from '@/src/constants/theme';
 import { gameApi } from '@/src/api/game';
 import { FilterBar } from '@/src/components/discover/FilterBar';
@@ -19,6 +20,7 @@ import { GameCard } from '@/src/components/discover/GameCard';
 import type { Game, DiscoverParams } from '@/src/models/game';
 
 const PAGE_SIZE = 15;
+const EMPTY_GAMES: Game[] = [];
 
 export default function DiscoverScreen() {
   const { colors } = useTheme();
@@ -30,95 +32,75 @@ export default function DiscoverScreen() {
   const [selectedGenre, setSelectedGenre] = useState('');
   const [selectedPlatform, setSelectedPlatform] = useState('');
   const [selectedOrdering, setSelectedOrdering] = useState('');
-  const [page, setPage] = useState(1);
-  // Tüm sayfaların biriktirilmiş oyunları - rawgId ile dedup edilir
-  const [allGames, setAllGames] = useState<Game[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+
+  // Yazarken her harfte istek atilmaz; liste yalniz yazma durunca yenilenir.
+  const debouncedSearch = useDebounce(searchQuery.trim(), 350);
+
+  // Suzgec kimligi: arama, tur, platform ya da sira degisince sayfa ve liste bastan baslar.
+  const filterKey = JSON.stringify([debouncedSearch, selectedGenre, selectedPlatform, selectedOrdering]);
+
+  // Sayfa ve biriken liste suzgec kimligiyle birlikte tutulur. Kimlik tutmuyorsa deger gecersizdir
+  // (sayfa 1, bos liste): boylece suzgec degisince ayrica sifirlama gerekmez ve iki durum ayrisamaz.
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const [loaded, setLoaded] = useState<{ key: string; games: Game[]; total: number }>({
+    key: filterKey,
+    games: [],
+    total: 0,
+  });
+  const allGames = loaded.key === filterKey ? loaded.games : EMPTY_GAMES;
+  const totalCount = loaded.key === filterKey ? loaded.total : 0;
+
+  useEffect(() => {
+    setPageState({ key: filterKey, page: 1 });
+  }, [filterKey]);
 
   const params: DiscoverParams = useMemo(
     () => ({
       page,
       pageSize: PAGE_SIZE,
-      search: searchQuery || undefined,
+      search: debouncedSearch || undefined,
       genres: selectedGenre || undefined,
       platforms: selectedPlatform || undefined,
       ordering: selectedOrdering || undefined,
     }),
-    [page, searchQuery, selectedGenre, selectedPlatform, selectedOrdering],
+    [page, debouncedSearch, selectedGenre, selectedPlatform, selectedOrdering],
   );
 
   const gamesQuery = useQuery({
     queryKey: ['discoverGames', params],
-    queryFn: async () => {
-      const result = await gameApi.discover(params);
-
-      if (page === 1) {
-        // İlk sayfa: dedup ve yeniden başla
-        const seen = new Set<number>();
-        const unique = result.items.filter((g) => {
-          if (seen.has(g.rawgId)) return false;
-          seen.add(g.rawgId);
-          return true;
-        });
-        setAllGames(unique);
-      } else {
-        // Sonraki sayfalar: mevcut listeye ekle, rawgId ile dedup
-        setAllGames((prev) => {
-          const existingRawgIds = new Set(prev.map((g) => g.rawgId));
-          const newItems = result.items.filter((g) => !existingRawgIds.has(g.rawgId));
-          return [...prev, ...newItems];
-        });
-      }
-
-      setTotalCount(result.totalCount);
-      return result;
-    },
+    queryFn: () => gameApi.discover(params),
     staleTime: 30000,
   });
 
-  // Filtre değişince sayfa ve listeyi sıfırla
-  const resetAndSearch = useCallback(() => {
-    setPage(1);
-    setAllGames([]);
-  }, []);
+  // Liste sorgunun VERISINDEN turetilir. Eskiden queryFn icinde dolduruluyordu: onbellekteki
+  // (30 sn) bir aramaya donulunce queryFn calismadigi icin liste bos kaliyor, sayac ise onceki
+  // aramadan kaldigi icin "1 oyun bulundu" yazip hicbir oyun gostermiyordu.
+  const result = gamesQuery.data;
+  useEffect(() => {
+    if (!result) return;
+    setLoaded((prev) => {
+      const base = prev.key === filterKey && result.page > 1 ? prev.games : EMPTY_GAMES;
+      const seen = new Set<number>(base.map((g) => g.rawgId));
+      const fresh = result.items.filter((g) => {
+        if (seen.has(g.rawgId)) return false;
+        seen.add(g.rawgId);
+        return true;
+      });
+      return { key: filterKey, games: [...base, ...fresh], total: result.totalCount };
+    });
+  }, [result, filterKey]);
 
-  const handleSearchChange = useCallback(
-    (query: string) => {
-      setSearchQuery(query);
-      resetAndSearch();
-    },
-    [resetAndSearch],
-  );
-
-  const handleGenreChange = useCallback(
-    (genre: string) => {
-      setSelectedGenre(genre);
-      resetAndSearch();
-    },
-    [resetAndSearch],
-  );
-
-  const handlePlatformChange = useCallback(
-    (platform: string) => {
-      setSelectedPlatform(platform);
-      resetAndSearch();
-    },
-    [resetAndSearch],
-  );
-
-  const handleOrderingChange = useCallback(
-    (ordering: string) => {
-      setSelectedOrdering(ordering);
-      resetAndSearch();
-    },
-    [resetAndSearch],
-  );
+  const handleSearchChange = useCallback((query: string) => setSearchQuery(query), []);
+  const handleGenreChange = useCallback((genre: string) => setSelectedGenre(genre), []);
+  const handlePlatformChange = useCallback((platform: string) => setSelectedPlatform(platform), []);
+  const handleOrderingChange = useCallback((ordering: string) => setSelectedOrdering(ordering), []);
 
   const handleLoadMore = useCallback(() => {
-    if (!gamesQuery.isFetching && allGames.length < totalCount) {
-      setPage((prev) => prev + 1);
+    if (!gamesQuery.isFetching && allGames.length > 0 && allGames.length < totalCount) {
+      setPageState({ key: filterKey, page: page + 1 });
     }
-  }, [gamesQuery.isFetching, allGames.length, totalCount]);
+  }, [gamesQuery.isFetching, allGames.length, totalCount, filterKey, page]);
 
   // Genre ve platform seçenekleri - slug formatında (backend DB slug saklar, numeric ID slug'a çevirir)
   const genreOptions = useMemo(

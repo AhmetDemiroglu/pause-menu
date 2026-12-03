@@ -35,7 +35,7 @@ namespace GGHub.Infrastructure.Services
 
         public async Task<List<GameDto>> GetSimilarGamesAsync(int rawgGameId)
         {
-            var cacheKey = $"similar-games:v2:{rawgGameId}";
+            var cacheKey = $"similar-games:v3:{rawgGameId}";
             if (_cache.TryGetValue(cacheKey, out List<GameDto>? cached) && cached != null)
                 return cached;
 
@@ -154,7 +154,8 @@ namespace GGHub.Infrastructure.Services
                 .Where(x => x.GameId != sourceId && users.Contains(x.UserList.UserId))
                 .Select(x => new { x.GameId, x.UserList.UserId }).Distinct().ToListAsync();
             var viaReviews = await _context.Reviews.AsNoTracking()
-                .Where(r => r.GameId != sourceId && r.Rating >= 3 && users.Contains(r.UserId))
+                // Not 1-10 arasi: 6 ve ustu "begendi". Eski esik 3 idi, neredeyse her inceleme olumlu sayiliyordu.
+                .Where(r => r.GameId != sourceId && r.Rating >= 6 && users.Contains(r.UserId))
                 .Select(r => new { r.GameId, r.UserId }).Distinct().ToListAsync();
 
             return viaLists.Concat(viaReviews)

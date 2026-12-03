@@ -84,8 +84,10 @@ export default function GameDetailScreen() {
   });
 
   const { data: similarGames } = useQuery({
-    queryKey: ['similarGames', game?.id],
-    queryFn: () => gameApi.getSimilar(game!.id),
+    // Uc RawgId bekler (web de onu gonderir). Ic kimlik gonderilince baska bir oyunun
+    // benzerleri geliyordu ya da bolum hic cikmiyordu.
+    queryKey: ['similarGames', game?.rawgId],
+    queryFn: () => gameApi.getSimilar(game!.rawgId),
     enabled: !!game,
   });
 
