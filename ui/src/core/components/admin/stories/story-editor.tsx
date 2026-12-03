@@ -40,6 +40,7 @@ import {
     previewLink,
     previewRing,
     previewTargetUtc,
+    tentativeYear,
     toSaveDto,
     type StoryEditorState,
 } from "./story-editor-model";
@@ -226,7 +227,8 @@ export function StoryEditor({ storyId, initialKind = "free" }: { storyId?: numbe
     );
 
     const pickGame = (game: StoryGame) => {
-        update({ game });
+        // "Kesin degil" isareti o oyunun tarihine aitti: yeni oyunda sifirdan baslar.
+        update({ game, unconfirmed: false });
         // Gorsel yuklenmediyse varsayilan arka plan oyunun katalog gorselidir.
         if (state?.doc.background.source !== "upload") applyGameImage(game);
         setTab("background");
@@ -281,26 +283,23 @@ export function StoryEditor({ storyId, initialKind = "free" }: { storyId?: numbe
         else if (next?.type === "countdown") setTab("countdown");
     };
 
-    const targetUtc = state ? previewTargetUtc(state.game, state.manualDate, state.releaseTime) : null;
+    const targetUtc = state ? previewTargetUtc(state.game, state.manualDate, state.releaseTime, state.unconfirmed) : null;
+    // Oyun secildi ama kesin tarih yok: ornek sure yerine bekleme plakasi (yayinda da boyle gorunur).
+    const pending = state?.kind === "countdown" && state.game && !targetUtc ? { year: tentativeYear(state.game, state.unconfirmed) } : null;
     const link = state ? previewLink(state) : null;
     const title = state?.kind === "countdown" ? (state.game?.name ?? t("storyAdmin.kinds.countdown")) : "Pause Menu";
     const ringImage = state?.kind === "countdown" ? (state.game?.backgroundImage ?? state.game?.coverImage ?? null) : null;
 
     const countdownLayout = useMemo(
-        () => (state?.kind === "countdown" ? { targetUtc, ...state.countdown } : null),
+        () => (state?.kind === "countdown" && !state.countdownHidden ? { targetUtc, pending, ...state.countdown } : null),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [state?.kind, state?.countdown, targetUtc],
+        [state?.kind, state?.countdown, state?.countdownHidden, targetUtc, pending?.year, pending === null],
     );
 
     const validate = (publishing: boolean): boolean => {
         if (!state) return false;
         if (state.kind === "countdown" && !state.game) {
             toast.error(t("storyAdmin.errors.gameRequired"));
-            setTab("game");
-            return false;
-        }
-        if (publishing && state.kind === "countdown" && !targetUtc) {
-            toast.error(t("storyAdmin.errors.dateRequired"));
             setTab("game");
             return false;
         }
@@ -381,6 +380,8 @@ export function StoryEditor({ storyId, initialKind = "free" }: { storyId?: numbe
                     title,
                     imageUrl: ringImage,
                     targetUtc,
+                    pending,
+                    countdownHidden: state.countdownHidden,
                     countdown: state.countdown,
                     link,
                 }),

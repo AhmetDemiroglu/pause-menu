@@ -1653,6 +1653,8 @@ export const trMessages = {
         linkGame: "Oyuna git",
         linkOpen: "Bağlantıyı aç",
         countdownLabel: "ÇIKIŞA KALAN",
+        pending: "ÇIKIŞ TARİHİ BEKLENİYOR",
+        pendingYear: "ÇIKIŞ {year} · GÜN BEKLENİYOR",
         released: "ÇIKTI!",
         units: {
             years: "YIL",
@@ -1730,6 +1732,8 @@ export const trMessages = {
             draft: "{time} önce düzenlendi",
             scheduled: "{time} sonra yayında",
             releaseIn: "Çıkışa {time}",
+            pending: "Tarih bekleniyor",
+            pendingYear: "{year}, gün bekleniyor",
             released: "Oyun çıktı",
             endsIn: "{time} sonra biter",
             menu: "Hikaye menüsü",
@@ -1749,7 +1753,7 @@ export const trMessages = {
         republish: {
             title: "Hikayeyi yayınla",
             free: "Ne kadar yayında kalsın?",
-            countdown: "Geri sayım oyunun çıkış tarihine kadar yayında kalır.",
+            countdown: "Geri sayım oyunun çıkış gününe kadar yayında kalır. Kesin tarih yoksa sen kaldırana kadar durur.",
         },
         delete: {
             title: "Hikaye silinsin mi?",
@@ -1770,7 +1774,6 @@ export const trMessages = {
             imageType: "Bu dosya kullanılamıyor. JPG, PNG ya da WebP seç (en fazla 25 MB).",
             noImage: "Bu hikayenin görseli yok. Düzenleyip kaydet.",
             gameRequired: "Önce bir oyun seç.",
-            dateRequired: "Oyunun çıkış tarihi yok. Tarih gir.",
             scheduleRequired: "Zamanlamak için tarih seç.",
         },
         editor: {
@@ -1794,10 +1797,14 @@ export const trMessages = {
             searching: "Aranıyor",
             empty: "Oyun bulunamadı. Çıkmamış ve yeni çıkan oyunlar aranır.",
             noDate: "Çıkış tarihi yok",
+            yearOnly: "{year} (gün belli değil)",
             change: "Oyunu değiştir",
             systemDate: "Tarih sistemden geliyor. Çıkış ertelenirse geri sayım kendiliğinden güncellenir.",
-            manualDate: "Çıkış tarihi",
-            manualDateHint: "Sistemde tarih yok. Sistem tarihi gelince buradaki tarih devre dışı kalır.",
+            pending: "Kesin tarih yok. Sayacın yerinde \"tarih bekleniyor\" yazar, hikaye yayında kalır. Katalog günü yazınca sayaç kendiliğinden başlar.",
+            unconfirmed: "Bu tarih kesin değil",
+            unconfirmedHint: "Açarsan sayaç bu tarihe saymaz, yerinde \"tarih bekleniyor\" yazar. Katalogda tarih değişince sayaç yeni tarihle kendiliğinden başlar.",
+            manualDate: "Çıkış tarihi (isteğe bağlı)",
+            manualDateHint: "Günü biliyorsan gir, sayaç bu tarihe sayar. Katalogda kesin tarih çıkınca o geçerli olur.",
             pickDate: "Tarih seç",
             time: "Çıkış saati (isteğe bağlı)",
             timeHint: "Türkiye saati. Boş bırakırsan 00:00 sayılır.",
@@ -1816,6 +1823,8 @@ export const trMessages = {
             gradientHint: "Görselin arkasında kalır.",
         },
         countdown: {
+            visible: "Sayacı göster",
+            hiddenHint: "Sayaç kapalı. Hikaye oyunla birlikte yayında kalır. Kesin tarih varsa çıkış günü kalkar, yoksa sen kaldırana kadar durur.",
             style: "Görünüm",
             styles: {
                 glass: "Cam",

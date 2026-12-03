@@ -2,9 +2,8 @@
 
 export type StoryRingKind = "official" | "game" | (string & {});
 
-export interface StoryCountdown {
-    /** ISO, UTC. */
-    targetUtc: string;
+/** Sayacin sahnedeki yeri ve gorunumu. Canli sayac ve "tarih bekleniyor" plakasi ayni yere cizilir. */
+export interface StoryCountdownPlacement {
     /** Merkez noktasi, 9:16 sahneye gore 0..1. */
     x: number;
     y: number;
@@ -14,6 +13,17 @@ export interface StoryCountdown {
     accent: string;
     showLabel: boolean;
     gameName?: string | null;
+}
+
+export interface StoryCountdown extends StoryCountdownPlacement {
+    /** ISO, UTC. */
+    targetUtc: string;
+}
+
+/** Kesin tarih yok: sayacin yerinde "tarih bekleniyor" plakasi durur. */
+export interface StoryPendingCountdown extends StoryCountdownPlacement {
+    /** Yalniz yil biliniyorsa o yil. */
+    year?: number | null;
 }
 
 export interface StoryLink {
@@ -31,6 +41,8 @@ export interface StoryItem {
     durationSeconds: number;
     publishedAt: string;
     countdown?: StoryCountdown | null;
+    /** countdown ile ikisi birden dolu gelmez. */
+    countdownPending?: StoryPendingCountdown | null;
     link?: StoryLink | null;
 }
 
@@ -41,6 +53,8 @@ export interface StoryRing {
     /** Bos ise marka simgesi cizilir. */
     imageUrl?: string | null;
     targetUtc?: string | null;
+    /** Kesin tarih yokken bilinen cikis yili (rozet). */
+    releaseYear?: number | null;
     items: StoryItem[];
 }
 
@@ -79,6 +93,10 @@ export interface StoryAdmin {
     releaseTime?: string | null;
     usesSystemDate: boolean;
     targetUtc?: string | null;
+    datePending: boolean;
+    tentativeYear?: number | null;
+    countdownHidden: boolean;
+    unconfirmedRelease?: string | null;
     keepAfterReleaseHours: number;
     countdownX: number;
     countdownY: number;
@@ -125,6 +143,8 @@ export interface StorySave {
     countdownStyle: string;
     countdownAccent: string;
     countdownShowLabel: boolean;
+    countdownHidden: boolean;
+    unconfirmedRelease?: string | null;
     linkUrl?: string | null;
     linkLabel?: string | null;
     linkToGame: boolean;

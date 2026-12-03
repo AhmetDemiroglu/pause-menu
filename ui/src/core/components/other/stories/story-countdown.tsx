@@ -15,6 +15,11 @@ export const STORY_ACCENT_COLORS: Record<string, string> = {
 
 export interface StoryCountdownLayout {
     targetUtc: string | null | undefined;
+    /**
+     * Kesin tarih yok: sayacin yerinde "tarih bekleniyor" plakasi cizilir (bos kutular). Tarih
+     * kesinlesince sunucu canli sayaci gonderir. Bos ve targetUtc de bossa duzenleyici ornegi cizilir.
+     */
+    pending?: { year: number | null } | null;
     x: number;
     y: number;
     scale: number;
@@ -23,6 +28,9 @@ export interface StoryCountdownLayout {
     accent: string;
     showLabel: boolean;
 }
+
+/** Bekleme plakasinin kutulari: canli sayacin en sik gorunen dort birimi. */
+const PENDING_UNITS: StoryCountdownUnit[] = ["days", "hours", "minutes", "seconds"];
 
 const UNIT_KEYS: Record<StoryCountdownUnit, string> = {
     years: "stories.units.years",
@@ -78,8 +86,10 @@ export function StoryCountdownView({
     const target = layout.targetUtc ? Date.parse(layout.targetUtc) : Number.NaN;
     const style = storyCountdownStyle(layout.style);
     const accent = STORY_ACCENT_COLORS[storyCountdownAccent(layout.accent)];
-    // Tarih henuz yokken (duzenleyicide oyun secilmeden) ornek bir sure gosterilir.
+    const pending = layout.pending ?? null;
+    // Oyun secilmeden (duzenleyici) ornek bir sure gosterilir. Oyun secildiyse ve tarih yoksa bekleme plakasi.
     const state = Number.isNaN(target) ? storyCountdown(now + 86_400_000 * 42 + 3_723_000, now) : storyCountdown(target, now);
+    const done = !pending && state.done;
 
     const position: CSSProperties = {
         left: `${layout.x * 100}%`,
@@ -95,14 +105,21 @@ export function StoryCountdownView({
             aria-hidden="true"
         >
             <div className="flex flex-col items-center gap-[1.6em]">
-                {layout.showLabel && !state.done ? (
+                {/* Bekleme plakasinda etiket her zaman cizilir: bos kutular tek basina bir sey anlatmaz. */}
+                {(layout.showLabel && !done) || pending ? (
                     <div className="flex items-center gap-[1em] rounded-full bg-black/45 px-[2em] py-[0.9em]">
                         <span className="size-[1.2em] rounded-full" style={{ backgroundColor: accent, boxShadow: `0 0 1.2em ${accent}` }} />
-                        <span className="text-[2.6em] leading-none tracking-[0.16em] text-white">{t("stories.countdownLabel")}</span>
+                        <span className="text-[2.6em] leading-none tracking-[0.16em] whitespace-nowrap text-white">
+                            {pending
+                                ? pending.year
+                                    ? t("stories.pendingYear", { year: pending.year })
+                                    : t("stories.pending")
+                                : t("stories.countdownLabel")}
+                        </span>
                     </div>
                 ) : null}
 
-                {state.done ? (
+                {done ? (
                     <div
                         className="rounded-full px-[5em] py-[2em] shadow-[0_1em_4em_rgba(0,0,0,0.45)]"
                         style={{ backgroundColor: accent, color: accent === "#FFFFFF" ? "#14101F" : "#FFFFFF" }}
@@ -111,17 +128,19 @@ export function StoryCountdownView({
                     </div>
                 ) : (
                     <div className={cn("flex", style === "glass" ? "items-stretch gap-[1.4em]" : "items-start gap-[1.2em]")}>
-                        {state.parts.map((part, index) => (
-                            <div key={part.unit} className="flex items-start gap-[1.2em]">
-                                {index > 0 && style === "neon" ? (
-                                    <span className="text-[8em] leading-[1.1] opacity-70" style={{ color: accent }}>
-                                        :
-                                    </span>
-                                ) : null}
-                                {index > 0 && style === "minimal" ? <span className="mt-[1em] h-[9em] w-[0.2em] rounded-full bg-white/45" /> : null}
-                                <CountdownTile value={part.value} label={t(UNIT_KEYS[part.unit])} style={style} accent={accent} />
-                            </div>
-                        ))}
+                        {(pending ? PENDING_UNITS.map((unit) => ({ unit, text: "--" })) : state.parts.map((part) => ({ unit: part.unit, text: storyPad(part.value) }))).map(
+                            (part, index) => (
+                                <div key={part.unit} className="flex items-start gap-[1.2em]">
+                                    {index > 0 && style === "neon" ? (
+                                        <span className="text-[8em] leading-[1.1] opacity-70" style={{ color: accent }}>
+                                            :
+                                        </span>
+                                    ) : null}
+                                    {index > 0 && style === "minimal" ? <span className="mt-[1em] h-[9em] w-[0.2em] rounded-full bg-white/45" /> : null}
+                                    <CountdownTile text={part.text} dim={!!pending} label={t(UNIT_KEYS[part.unit])} style={style} accent={accent} />
+                                </div>
+                            ),
+                        )}
                     </div>
                 )}
             </div>
@@ -129,8 +148,8 @@ export function StoryCountdownView({
     );
 }
 
-function CountdownTile({ value, label, style, accent }: { value: number; label: string; style: string; accent: string }) {
-    const digits = storyPad(value).split("");
+function CountdownTile({ text, dim, label, style, accent }: { text: string; dim: boolean; label: string; style: string; accent: string }) {
+    const digits = text.split("");
 
     const digitStyle: CSSProperties =
         style === "neon"
@@ -148,7 +167,7 @@ function CountdownTile({ value, label, style, accent }: { value: number; label: 
                 style !== "glass" && "min-w-[10em]",
             )}
         >
-            <span className="flex text-[9.6em] leading-none tabular-nums" style={digitStyle}>
+            <span className={cn("flex text-[9.6em] leading-none tabular-nums", dim && "opacity-45")} style={digitStyle}>
                 {digits.map((digit, index) => (
                     // key rakamin kendisi: rakam degisince span yeniden kurulur ve kayarak girer.
                     <span key={`${index}-${digit}`} className="story-digit">

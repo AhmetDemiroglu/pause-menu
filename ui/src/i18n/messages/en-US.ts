@@ -1652,6 +1652,8 @@ export const enUSMessages = {
         linkGame: "Go to game",
         linkOpen: "Open link",
         countdownLabel: "RELEASES IN",
+        pending: "RELEASE DATE TBA",
+        pendingYear: "RELEASE {year} · DATE TBA",
         released: "OUT NOW",
         units: {
             years: "YEARS",
@@ -1729,6 +1731,8 @@ export const enUSMessages = {
             draft: "Edited {time} ago",
             scheduled: "Goes live in {time}",
             releaseIn: "Releases in {time}",
+            pending: "Date TBA",
+            pendingYear: "{year}, day TBA",
             released: "Game is out",
             endsIn: "Ends in {time}",
             menu: "Story menu",
@@ -1748,7 +1752,7 @@ export const enUSMessages = {
         republish: {
             title: "Publish story",
             free: "How long should it stay live?",
-            countdown: "A countdown stays live until the game's release date.",
+            countdown: "A countdown stays live until release day. Without a confirmed date it stays until you remove it.",
         },
         delete: {
             title: "Delete this story?",
@@ -1769,7 +1773,6 @@ export const enUSMessages = {
             imageType: "This file cannot be used. Pick a JPG, PNG or WebP (up to 25 MB).",
             noImage: "This story has no image. Edit and save it.",
             gameRequired: "Pick a game first.",
-            dateRequired: "The game has no release date. Enter a date.",
             scheduleRequired: "Pick a date to schedule.",
         },
         editor: {
@@ -1793,10 +1796,14 @@ export const enUSMessages = {
             searching: "Searching",
             empty: "No games found. Unreleased and recently released games are searched.",
             noDate: "No release date",
+            yearOnly: "{year} (day not announced)",
             change: "Change game",
             systemDate: "The date comes from the catalog. If the release moves, the countdown updates on its own.",
-            manualDate: "Release date",
-            manualDateHint: "The catalog has no date. Once it has one, this date is ignored.",
+            pending: "No confirmed date. The countdown spot shows \"date TBA\" and the story stays live. Once the catalog has the day, the countdown starts on its own.",
+            unconfirmed: "This date isn't confirmed",
+            unconfirmedHint: "When on, the countdown doesn't count to this date and shows \"date TBA\" instead. Once the catalog date changes, the countdown starts with the new date on its own.",
+            manualDate: "Release date (optional)",
+            manualDateHint: "Enter the day if you know it and the countdown will use it. Once the catalog has a confirmed date, that one wins.",
             pickDate: "Pick a date",
             time: "Release time (optional)",
             timeHint: "Turkey time. Empty means 00:00.",
@@ -1815,6 +1822,8 @@ export const enUSMessages = {
             gradientHint: "Sits behind the image.",
         },
         countdown: {
+            visible: "Show countdown",
+            hiddenHint: "Countdown off. The story stays live with the game. It leaves on release day if the date is confirmed, otherwise it stays until you remove it.",
             style: "Look",
             styles: {
                 glass: "Glass",

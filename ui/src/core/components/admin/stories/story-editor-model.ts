@@ -11,6 +11,10 @@ export interface StoryEditorState {
     /** "HH:mm" ya da bos (00:00). Turkiye saati. */
     releaseTime: string;
     keepHours: number;
+    /** Sayac hic cizilmez; hikaye oyunla birlikte durur. */
+    countdownHidden: boolean;
+    /** Oyunun su anki sistem tarihi kesin degil (admin isareti). Oyun degisince sifirlanir. */
+    unconfirmed: boolean;
     countdown: {
         x: number;
         y: number;
@@ -41,6 +45,8 @@ export function createEditorState(kind: StoryKind): StoryEditorState {
         manualDate: "",
         releaseTime: "",
         keepHours: 0,
+        countdownHidden: false,
+        unconfirmed: false,
         countdown: { x: 0.5, y: 0.62, scale: 1, rotation: 0, style: "glass", accent: "pink", showLabel: true },
         linkToGame: kind === "countdown",
         linkUrl: "",
@@ -59,6 +65,9 @@ export function editorStateFromStory(story: StoryAdmin): StoryEditorState {
         manualDate: story.manualReleaseDate ?? "",
         releaseTime: story.releaseTime ?? "",
         keepHours: story.keepAfterReleaseHours,
+        countdownHidden: story.countdownHidden,
+        // Katalog tarihi degistiyse isaret artik tutmuyor (sunucudaki kuralla ayni): kutu bos gelir.
+        unconfirmed: !!story.unconfirmedRelease && story.unconfirmedRelease === story.game?.released?.slice(0, 10),
         countdown: {
             x: story.countdownX,
             y: story.countdownY,
@@ -84,6 +93,8 @@ export function toSaveDto(state: StoryEditorState, mediaUrl: string, backgroundU
         manualReleaseDate: state.kind === "countdown" && state.manualDate ? state.manualDate : null,
         releaseTime: state.kind === "countdown" && state.releaseTime ? state.releaseTime : null,
         keepAfterReleaseHours: state.kind === "countdown" ? state.keepHours : 0,
+        countdownHidden: state.kind === "countdown" && state.countdownHidden,
+        unconfirmedRelease: state.kind === "countdown" && state.unconfirmed && hasSystemDate(state.game) ? state.game!.released!.slice(0, 10) : null,
         mediaUrl,
         backgroundUrl,
         ringImageUrl: null,
@@ -106,16 +117,47 @@ export function toSaveDto(state: StoryEditorState, mediaUrl: string, backgroundU
 const FULL_DATE = /^\d{4}-\d{2}-\d{2}/;
 
 /** Sistemde tam tarih var mi (backend GameRelease.TryParseFullDate ile ayni kural). */
-export function hasSystemDate(game: StoryGame | null): boolean {
+type Dated = Pick<StoryGame, "released"> | null;
+
+export function hasSystemDate(game: Dated): boolean {
     return !!game?.released && FULL_DATE.test(game.released);
 }
 
+/** Bugun, Turkiye saatiyle "yyyy-MM-dd" (sunucudaki gun siniri). */
+function turkeyToday(): string {
+    return new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** Gelecekteki 31 Aralik: kaynaklar yalniz yili duyurulan oyunda yilin son gununu veriyor. */
+export function isYearOnlyDate(game: Dated): boolean {
+    if (!hasSystemDate(game)) return false;
+    const date = game!.released!.slice(0, 10);
+    return date.endsWith("-12-31") && date > turkeyToday();
+}
+
 /**
- * Geri sayim hedefi, onizleme icin (backend StoryRelease.TargetUtc ile ayni): sistem tarihi varsa o,
- * yoksa elle girilen; saat Turkiye saati (UTC+3), bos ise 00:00.
+ * Sistem tarihi kesin degil mi (backend StoryRelease.IsTentative ile ayni): gelecekteki 31 Aralik
+ * ya da admin'in "kesin degil" isareti. Gecmisteki tarih her zaman kesin sayilir.
  */
-export function previewTargetUtc(game: StoryGame | null, manualDate: string, releaseTime: string): string | null {
-    const date = hasSystemDate(game) ? game!.released!.slice(0, 10) : FULL_DATE.test(manualDate) ? manualDate.slice(0, 10) : null;
+export function isTentativeDate(game: Dated, unconfirmed: boolean): boolean {
+    if (!hasSystemDate(game)) return false;
+    if (game!.released!.slice(0, 10) <= turkeyToday()) return false;
+    return isYearOnlyDate(game) || unconfirmed;
+}
+
+/** Kesin olmayan sistem tarihinin yili ("2027"). */
+export function tentativeYear(game: Dated, unconfirmed: boolean): number | null {
+    return isTentativeDate(game, unconfirmed) ? Number(game!.released!.slice(0, 4)) : null;
+}
+
+/**
+ * Geri sayim hedefi, onizleme icin (backend StoryRelease.TargetUtc ile ayni): kesin sistem tarihi
+ * varsa o, yoksa elle girilen; saat Turkiye saati (UTC+3), bos ise 00:00. Kesin tarih yoksa null:
+ * sayacin yerinde "tarih bekleniyor" plakasi durur.
+ */
+export function previewTargetUtc(game: Dated, manualDate: string, releaseTime: string, unconfirmed = false): string | null {
+    const system = hasSystemDate(game) && !isTentativeDate(game, unconfirmed) ? game!.released!.slice(0, 10) : null;
+    const date = system ?? (FULL_DATE.test(manualDate) ? manualDate.slice(0, 10) : null);
     if (!date) return null;
     const time = /^\d{2}:\d{2}$/.test(releaseTime) ? releaseTime : "00:00";
     const parsed = Date.parse(`${date}T${time}:00+03:00`);
@@ -132,15 +174,20 @@ export function previewRing(story: {
     title: string;
     imageUrl?: string | null;
     targetUtc?: string | null;
+    /** Kesin tarih yok: sayacin yerinde bekleme plakasi. */
+    pending?: { year: number | null } | null;
+    countdownHidden?: boolean;
     countdown: StoryEditorState["countdown"];
     link: StoryItem["link"];
 }): StoryRing {
+    const showCountdown = story.kind === "countdown" && !story.countdownHidden;
     return {
         id: `preview-${story.id}`,
         kind: story.kind === "countdown" ? "game" : "official",
         title: story.title,
         imageUrl: story.imageUrl ?? null,
-        targetUtc: story.targetUtc ?? null,
+        targetUtc: showCountdown ? (story.targetUtc ?? null) : null,
+        releaseYear: showCountdown && !story.targetUtc ? (story.pending?.year ?? null) : null,
         items: [
             {
                 id: story.id,
@@ -149,7 +196,8 @@ export function previewRing(story: {
                 mediaUrl: story.mediaUrl,
                 durationSeconds: story.durationSeconds,
                 publishedAt: story.publishedAt ?? new Date().toISOString(),
-                countdown: story.kind === "countdown" && story.targetUtc ? { targetUtc: story.targetUtc, ...story.countdown } : null,
+                countdown: showCountdown && story.targetUtc ? { targetUtc: story.targetUtc, ...story.countdown } : null,
+                countdownPending: showCountdown && !story.targetUtc && story.pending ? { ...story.countdown, year: story.pending.year } : null,
                 link: story.link ?? null,
             },
         ],
@@ -176,6 +224,8 @@ export function previewRingFromAdmin(story: StoryAdmin): StoryRing | null {
         title: story.game?.name ?? "Pause Menu",
         imageUrl: story.kind === "countdown" ? (story.ringImageUrl ?? story.game?.backgroundImage ?? story.game?.coverImage ?? null) : null,
         targetUtc: story.targetUtc,
+        pending: story.kind === "countdown" && story.datePending ? { year: story.tentativeYear ?? null } : null,
+        countdownHidden: story.countdownHidden,
         countdown: {
             x: story.countdownX,
             y: story.countdownY,

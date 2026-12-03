@@ -170,7 +170,14 @@ function StoryRingButton({ ring, seen, referenceMs, onOpen }: { ring: StoryRing;
 
     const target = ring.targetUtc ? Date.parse(ring.targetUtc) : Number.NaN;
     const badge = Number.isNaN(target) ? null : storyBadge(target, referenceMs);
-    const badgeText = badge ? (badge.unit === "done" ? t("stories.badge.done") : t(`stories.badge.${badge.unit}`, { count: badge.value })) : null;
+    const badgeText = badge
+        ? badge.unit === "done"
+            ? t("stories.badge.done")
+            : t(`stories.badge.${badge.unit}`, { count: badge.value })
+        : // Kesin tarih yok, yalniz yil belli: rozet "2027".
+          ring.releaseYear
+          ? String(ring.releaseYear)
+          : null;
 
     return (
         <button

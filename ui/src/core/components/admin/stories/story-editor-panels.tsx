@@ -23,7 +23,7 @@ import { STORY_GRADIENTS, STORY_MAX_LOGOS, STORY_TEXT_COLORS, type StoryBackgrou
 import { STORY_LOGOS } from "./story-logos";
 import { cn } from "@/core/lib/utils";
 import type { StoryGame } from "@/models/story/story.model";
-import { hasSystemDate, STORY_KEEP_HOURS, STORY_LIFETIMES, type StoryEditorState } from "./story-editor-model";
+import { hasSystemDate, isTentativeDate, isYearOnlyDate, previewTargetUtc, STORY_KEEP_HOURS, STORY_LIFETIMES, type StoryEditorState } from "./story-editor-model";
 
 type Update = (patch: Partial<StoryEditorState>) => void;
 
@@ -116,7 +116,19 @@ export function GamePanel({ state, update, onPickGame }: { state: StoryEditorSta
 
     const formatDate = (value: string) =>
         new Intl.DateTimeFormat(locale === "tr" ? "tr-TR" : "en-US", { dateStyle: "long" }).format(new Date(`${value.slice(0, 10)}T00:00:00`));
+    // Yalniz yili duyurulan oyunda katalog yilin son gununu tutuyor: "31 Aralik" yerine "2027 (gun belli degil)".
+    const dateText = (released: string | null | undefined) =>
+        !released || !hasSystemDate({ released })
+            ? t("storyAdmin.game.noDate")
+            : isYearOnlyDate({ released })
+              ? t("storyAdmin.game.yearOnly", { year: released.slice(0, 4) })
+              : formatDate(released);
+
     const systemDate = hasSystemDate(state.game);
+    const certain = systemDate && !isTentativeDate(state.game, state.unconfirmed);
+    // Isaret yalniz gelecekteki, yil sonu olmayan tarihte anlamli (gecmis tarih her zaman kesin sayilir).
+    const canMark = systemDate && !isYearOnlyDate(state.game) && isTentativeDate(state.game, true);
+    const waiting = !previewTargetUtc(state.game, state.manualDate, state.releaseTime, state.unconfirmed);
 
     return (
         <div className="space-y-4">
@@ -129,9 +141,7 @@ export function GamePanel({ state, update, onPickGame }: { state: StoryEditorSta
                     />
                     <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">{state.game.name}</p>
-                        <p className="text-muted-foreground text-xs">
-                            {systemDate ? formatDate(state.game.released!) : t("storyAdmin.game.noDate")}
-                        </p>
+                        <p className="text-muted-foreground text-xs">{dateText(state.game.released)}</p>
                     </div>
                     <Button variant="ghost" size="icon" onClick={() => update({ game: null })} aria-label={t("storyAdmin.game.change")}>
                         <X className="size-4" />
@@ -171,9 +181,7 @@ export function GamePanel({ state, update, onPickGame }: { state: StoryEditorSta
                                 <img src={getGameImageUrl(game.backgroundImage ?? game.coverImage, 200) ?? ""} alt="" className="bg-muted h-10 w-16 shrink-0 rounded object-cover" />
                                 <span className="min-w-0 flex-1">
                                     <span className="block truncate text-sm font-medium">{game.name}</span>
-                                    <span className="text-muted-foreground block text-xs">
-                                        {game.released && game.released.length >= 10 ? formatDate(game.released) : t("storyAdmin.game.noDate")}
-                                    </span>
+                                    <span className="text-muted-foreground block text-xs">{dateText(game.released)}</span>
                                 </span>
                             </button>
                         ))}
@@ -183,9 +191,25 @@ export function GamePanel({ state, update, onPickGame }: { state: StoryEditorSta
 
             {state.game ? (
                 <>
-                    {systemDate ? (
+                    {certain ? (
                         <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">{t("storyAdmin.game.systemDate")}</p>
-                    ) : (
+                    ) : waiting ? (
+                        <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{t("storyAdmin.game.pending")}</p>
+                    ) : null}
+
+                    {canMark ? (
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-3">
+                                <Label htmlFor="story-date-unconfirmed" className="text-xs font-semibold">
+                                    {t("storyAdmin.game.unconfirmed")}
+                                </Label>
+                                <Switch id="story-date-unconfirmed" checked={state.unconfirmed} onCheckedChange={(unconfirmed) => update({ unconfirmed })} />
+                            </div>
+                            <p className="text-muted-foreground text-xs">{t("storyAdmin.game.unconfirmedHint")}</p>
+                        </div>
+                    ) : null}
+
+                    {certain ? null : (
                         <Field label={t("storyAdmin.game.manualDate")} hint={t("storyAdmin.game.manualDateHint")}>
                             <DatePicker
                                 date={state.manualDate ? new Date(`${state.manualDate}T00:00:00`) : undefined}
@@ -317,8 +341,28 @@ export function CountdownPanel({ state, update }: { state: StoryEditorState; upd
     const t = useI18n();
     const set = (patch: Partial<StoryEditorState["countdown"]>) => update({ countdown: { ...state.countdown, ...patch } });
 
+    const visibleSwitch = (
+        <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="story-countdown-visible" className="text-xs font-semibold">
+                {t("storyAdmin.countdown.visible")}
+            </Label>
+            <Switch id="story-countdown-visible" checked={!state.countdownHidden} onCheckedChange={(visible) => update({ countdownHidden: !visible })} />
+        </div>
+    );
+
+    if (state.countdownHidden) {
+        return (
+            <div className="space-y-4">
+                {visibleSwitch}
+                <p className="text-muted-foreground text-xs">{t("storyAdmin.countdown.hiddenHint")}</p>
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-4">
+            {visibleSwitch}
+
             <Field label={t("storyAdmin.countdown.style")}>
                 <div className="grid grid-cols-3 gap-2">
                     {STORY_COUNTDOWN_STYLES.map((style) => (

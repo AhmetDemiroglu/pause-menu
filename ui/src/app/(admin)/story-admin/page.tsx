@@ -303,7 +303,11 @@ function StoryCard({
     else if (story.state === "scheduled" && story.publishedAt) status = t("storyAdmin.card.scheduled", { time: distance(story.publishedAt) });
     else if (story.state === "live") {
         status =
-            story.kind === "countdown" && story.targetUtc
+            story.kind === "countdown" && story.datePending
+                ? story.tentativeYear
+                    ? t("storyAdmin.card.pendingYear", { year: story.tentativeYear })
+                    : t("storyAdmin.card.pending")
+                : story.kind === "countdown" && story.targetUtc
                 ? new Date(story.targetUtc).getTime() > Date.now()
                     ? t("storyAdmin.card.releaseIn", { time: distance(story.targetUtc) })
                     : t("storyAdmin.card.released")

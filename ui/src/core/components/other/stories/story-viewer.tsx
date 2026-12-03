@@ -404,7 +404,14 @@ function StoryFace({
                 className="absolute inset-0 size-full object-cover"
             />
 
-            {item.countdown ? <StoryCountdownView key={`countdown-${item.id}`} layout={item.countdown} offsetMs={offsetMs} /> : null}
+            {item.countdown ? (
+                <StoryCountdownView key={`countdown-${item.id}`} layout={item.countdown} offsetMs={offsetMs} />
+            ) : item.countdownPending ? (
+                <StoryCountdownView
+                    key={`pending-${item.id}`}
+                    layout={{ ...item.countdownPending, targetUtc: null, pending: { year: item.countdownPending.year ?? null } }}
+                />
+            ) : null}
 
             {/* Dokunma katmani: tik, basili tutma, kaydirma. Ust seritteki ve alttaki dugmeler bunun ustunde. */}
             <div
@@ -458,7 +465,8 @@ function StoryFace({
             {item.link ? (
                 <div className={cn("absolute inset-x-0 bottom-[5%] flex justify-center px-6 transition-opacity duration-200", chromeHidden && "opacity-0")}>
                     <button type="button" onClick={() => onOpenLink(item)} className="max-w-full rounded-full transition-transform hover:scale-[1.03] active:scale-95">
-                        <GlassCapsule tone="dense" className="rounded-full px-5 py-2.5 text-sm font-semibold text-white">
+                        {/* Mercek kapali: 40 px'lik kapsulun yuvarlak ucu arkadaki fotografi yildiz gibi bukuyordu. */}
+                        <GlassCapsule tone="dense" lens={false} className="rounded-full px-5 py-2.5 text-sm font-semibold text-white">
                             {/* Cam kapsul icerigi kendi katmanina sarar; satir duzeni icteki span'da. */}
                             <span className="flex items-center gap-2">
                                 {item.link.kind === "game" ? <Gamepad2 className="size-4 shrink-0" /> : <ArrowUpRight className="size-4 shrink-0" />}

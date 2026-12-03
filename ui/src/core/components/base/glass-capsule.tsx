@@ -8,11 +8,17 @@ import { buildDisplacementMap, LENS_SCALE } from "@/core/components/base/glass-s
  * The topbar's glass as a standalone surface: clear tint, thin blur, refraction only at the rim
  * and a specular layer. It sizes its own lens map, so it works on any rounded element.
  */
-export function GlassCapsule({ className, children, tone = "clear" }: {
+export function GlassCapsule({ className, children, tone = "clear", lens: lensEnabled = true }: {
     className?: string;
     children: ReactNode;
     /** "dense" frosts the body for surfaces whose labels have no field of their own. */
     tone?: "clear" | "dense";
+    /**
+     * false: no rim refraction, only the frosted body and the specular layer. For small capsules
+     * over arbitrary photos: at ~40 px the 14 px lens band covers most of the radius and the round
+     * end bends a light/dark edge behind it into a four-point star (story link, 3 Dec 2026).
+     */
+    lens?: boolean;
 }) {
     const id = `capsule${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
     const ref = useRef<HTMLDivElement>(null);
@@ -21,7 +27,7 @@ export function GlassCapsule({ className, children, tone = "clear" }: {
 
     useLayoutEffect(() => {
         const element = ref.current;
-        if (!element || typeof CSS === "undefined" || !CSS.supports("backdrop-filter", `url(#${id})`)) return;
+        if (!lensEnabled || !element || typeof CSS === "undefined" || !CSS.supports("backdrop-filter", `url(#${id})`)) return;
         setLens(true);
         let frame = 0;
         let lastKey = "";
@@ -49,7 +55,7 @@ export function GlassCapsule({ className, children, tone = "clear" }: {
             observer.disconnect();
             if (frame) cancelAnimationFrame(frame);
         };
-    }, [id]);
+    }, [id, lensEnabled]);
 
     return (
         <div ref={ref} data-lens={lens && map !== null} data-tone={tone} className={cn("glass-capsule", className)}>
