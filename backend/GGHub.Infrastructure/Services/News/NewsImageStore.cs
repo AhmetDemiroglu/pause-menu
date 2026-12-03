@@ -247,12 +247,12 @@ namespace GGHub.Infrastructure.Services.News
         }
 
         /// <summary>
-        /// Mevcut bir haber-oyun bagi yeni kurallara gore supheli mi? Supheliyse haberde gecen adi
-        /// (yeniden aramak icin) doner, degilse null. Supheli sayilma kosulu dar tutuldu:
-        ///   - oyunun tam adi haberde gecmiyor (rakam ve Roma rakami ayni sayilir),
-        ///   - oyunun kisaltmasi ya da takma adi da gecmiyor ("GTA 6" ile baglanan Grand Theft Auto VI kalir),
-        ///   - adin en az yarisini kaplayan kesintisiz bir parcasi haberde geciyor ("marvels iron man"),
-        ///   - ve o parca bugunku kuralla bu oyuna baglanmazdi (eksik kelime "VR", "II" gibi ayirt edici).
+        /// Mevcut bir haber-oyun bagi supheli mi? Supheliyse haberde gecen adi (yeniden aramak icin)
+        /// doner, degilse null. Yalniz su hata sinifini yakalar: oyunun adindaki AYIRT EDICI kelime
+        /// (devam numarasi ya da surum isareti: "VR", "II", "Remastered") haberin hicbir yerinde
+        /// gecmiyor, adin geri kalani ise haberde kesintisiz geciyor. Ornek: ad "Marvel's Iron Man VR",
+        /// haberde yalniz "Marvel's Iron Man". Rakam ve Roma rakami ayni sayilir. Kisaltmayla baglanan
+        /// ("GTA 6") ya da alt basligi yazilmayan ("The Witcher 3") dogru baglar bu kurala takilmaz.
         /// Emin olunamayan her durumda null: yanlis duzeltme, duzeltilmemis hatadan kotudur.
         /// </summary>
         public static string? SuspectLinkQuery(string linkedSearchText, IEnumerable<string?> texts)
@@ -261,40 +261,27 @@ namespace GGHub.Infrastructure.Services.News
             if (parts.Length < 2) return null;
             var nameWords = parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (nameWords.Length < 2) return null;
-            var shortForms = parts.Skip(2).SelectMany(p => p.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToList();
 
             static string Canon(string word) => GameSearchKeys.TryNumeral(word, out var value) ? value.ToString() : word;
 
             var lines = texts
-                .Select(t => GameSearchKeys.Tokenize(t))
+                .Select(t => GameSearchKeys.Tokenize(t).Select(Canon).ToList())
                 .Where(words => words.Count > 0)
-                .Select(words => (Raw: words.ToHashSet(StringComparer.Ordinal), Phrase: " " + string.Join(' ', words.Select(Canon)) + " "))
+                .Select(words => (Words: words.ToHashSet(StringComparer.Ordinal), Phrase: " " + string.Join(' ', words) + " "))
                 .ToList();
             if (lines.Count == 0) return null;
 
-            bool Appears(IEnumerable<string> words)
-            {
-                var phrase = " " + string.Join(' ', words.Select(Canon)) + " ";
-                return lines.Any(l => l.Phrase.Contains(phrase, StringComparison.Ordinal));
-            }
+            var missing = nameWords
+                .Where(w => VariantMarkers.Contains(w) || GameSearchKeys.TryNumeral(w, out _))
+                .Where(w => !lines.Any(l => l.Words.Contains(Canon(w))))
+                .ToHashSet(StringComparer.Ordinal);
+            if (missing.Count == 0) return null;
 
-            if (Appears(nameWords)) return null;
-            if (shortForms.Any(k => k.Length >= 2 && lines.Any(l => l.Raw.Contains(k)))) return null;
+            var rest = nameWords.Where(w => !missing.Contains(w)).ToList();
+            if (rest.Count == 0 || rest.Sum(w => w.Length) < 4) return null;
 
-            for (var length = nameWords.Length - 1; length >= 1; length--)
-            {
-                if (length * 2 < nameWords.Length) break;
-                if (length < 2 && nameWords.Length > 2) break;
-
-                for (var start = 0; start + length <= nameWords.Length; start++)
-                {
-                    var run = nameWords.Skip(start).Take(length).ToList();
-                    if (run.Sum(w => w.Length) < 4 || !Appears(run)) continue;
-                    return IsSameGame(linkedSearchText, run) ? null : string.Join(' ', run);
-                }
-            }
-
-            return null;
+            var phrase = " " + string.Join(' ', rest.Select(Canon)) + " ";
+            return lines.Any(l => l.Phrase.Contains(phrase, StringComparison.Ordinal)) ? string.Join(' ', rest) : null;
         }
 
         /// <summary>Gorsel uretir, WebP'ye cevirir, R2'ye yazar. Basarisizsa null.</summary>

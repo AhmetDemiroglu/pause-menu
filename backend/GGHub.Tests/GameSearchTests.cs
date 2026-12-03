@@ -357,6 +357,15 @@ public sealed class GameSearchTests(GamificationFixture fx) : IAsyncLifetime
         Assert.Null(NewsImageStore.SuspectLinkQuery(Text("Hades II"), new[] { "Hades 2 leaves early access" }));
         // Emin olunamayan durum: dokunma.
         Assert.Null(NewsImageStore.SuspectLinkQuery(Text("Grand Theft Auto V"), new[] { "Rockstar updates its launcher" }));
+
+        // Canli kuru kosuda (3 Aralik 2026) yanlis alarm veren iki dogru bag: uzun alt baslik.
+        Assert.Null(NewsImageStore.SuspectLinkQuery(Text("Star Wars: Knights of the Old Republic II - The Sith Lords"),
+            new[] { "Reason why BioWare rejected Knights of the Old Republic II revealed" }));
+        Assert.Null(NewsImageStore.SuspectLinkQuery(Text("Dragon Quest VII: Fragments of the Forgotten Past"),
+            new[] { "The evolution of Dragon Quest 7 across ports", "Fragments of the Forgotten Past arrived on 3DS." }));
+        // Aradaki numara haberde yok: geri kalan ad haberde aynen geciyor.
+        Assert.Equal("need for speed special edition", NewsImageStore.SuspectLinkQuery(Text("Need for Speed 2 Special Edition"),
+            new[] { "Need for Speed Special Edition updated for modern PCs" }));
     }
 
     // ------------------------------------------------------------------ sahte servisler
