@@ -120,7 +120,10 @@ android {
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            // -optimize dosyası şart: proguard-android.txt -dontoptimize içerir, Play'in "DEX kodu optimizasyonu"
+            // ölçütünde optimizasyon puanı düşer. R8'in kendisi gradle.properties'teki
+            // android.enableMinifyInReleaseBuilds ile açılır.
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             def enablePngCrunchInRelease = findProperty('android.enablePngCrunchInReleaseBuilds') ?: 'true'
             crunchPngs enablePngCrunchInRelease.toBoolean()
         }

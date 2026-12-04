@@ -6,6 +6,10 @@ buildscript {
     mavenCentral()
   }
   dependencies {
+    // R8 sürümü sabit: React Native'in getirdiği AGP içindeki eski R8, Play'in "DEX kodu optimizasyonu" için
+    // okuduğu r8.json istatistiklerini yanlış yazabiliyor (Google 8.12.19 öncesi için taşma uyarısı veriyor).
+    // Buradaki daha yeni R8, AGP'nin kendi R8'inin yerine geçer.
+    classpath('com.android.tools:r8:8.13.19')
     classpath('com.android.tools.build:gradle')
     classpath('com.facebook.react:react-native-gradle-plugin')
     classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')
