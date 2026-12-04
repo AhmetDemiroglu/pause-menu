@@ -36,6 +36,13 @@ const COMMIT_VELOCITY = 650;
 const COMMIT_RATIO = 0.3;
 const INTENT_DX = 22;
 const INTENT_DY = 14;
+/**
+ * 'release' modunda sol kenar seridi (px) bu jeste hic verilmez; ekranin kendi geri hareketine kalir.
+ * profiles/[username] icindeki BACK_EDGE_WIDTH ile ayni olmali.
+ */
+const BACK_EDGE_WIDTH = 24;
+/** 'release' modunda ilk sekmede saga cekisin jesti biraktigi mesafe; native esikten (~10 px) once. */
+const RELEASE_DX = 6;
 const MODE_NONE = 0;
 const MODE_TABS = 1;
 const MODE_SIDEBAR = 2;
@@ -184,9 +191,10 @@ export function SwipeTabsScroll<K extends string>({
 
   const opensSidebar = firstTabRightSwipe === 'sidebar';
 
-  const panGesture = useMemo(
-    () =>
-      Gesture.Pan()
+  const panGesture = useMemo(() => {
+    // Zincir dogrudan Gesture.Pan() ile baslamali: Reanimated eklentisi geri cagrilari ancak o zaman
+    // worklet yapar. Basa kosullu ifade konunca hepsi JS'te kaldi ve activate() calismadi.
+    const pan = Gesture.Pan()
         .manualActivation(true)
         .onTouchesDown((e) => {
           const touch = e.allTouches[0];
@@ -207,9 +215,16 @@ export function SwipeTabsScroll<K extends string>({
             stateManager.fail();
             return;
           }
-          if (Math.abs(dx) < INTENT_DX) return;
-
           const idx = Math.round(tabIndexSV.value);
+
+          // Ilk sekmede saga cekis geri hareketine aittir: niyet esigini beklemeden birak.
+          if (!opensSidebar && idx === 0 && dx > RELEASE_DX && dx > Math.abs(dy)) {
+            gestureRejected.value = true;
+            stateManager.fail();
+            return;
+          }
+
+          if (Math.abs(dx) < INTENT_DX) return;
 
           if (dx > 0 && idx === 0) {
             if (opensSidebar) {
@@ -296,8 +311,14 @@ export function SwipeTabsScroll<K extends string>({
             sidebarProgress.value = withSpring(0, Springs.smooth);
           }
           gestureMode.value = MODE_NONE;
-        }),
-    [
+        });
+
+    // Kararsiz bekleyen pan, yigindaki geri hareketini (iOS) yutuyordu: ikisi ayni dokunusta yarisiyor,
+    // cogu zaman ikisi de kaybediyordu. Sol seritte baslayan dokunus bu jeste hic ulasmaz. Kenar menusu
+    // acan ekranda (tab koku) hitSlop hic verilmez, cunku orada kenar cekisi menuyu surer.
+    if (!opensSidebar) pan.hitSlop({ left: -BACK_EDGE_WIDTH });
+    return pan;
+  }, [
       dragX,
       tabIndexSV,
       tabCount,
@@ -316,8 +337,7 @@ export function SwipeTabsScroll<K extends string>({
       commitSwitch,
       absorbDragIntoPill,
       width,
-    ],
-  );
+  ]);
 
   const scrollHandler = useAnimatedScrollHandler((event) => {
     scrollY.value = event.contentOffset.y;

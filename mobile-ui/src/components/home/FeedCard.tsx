@@ -34,26 +34,30 @@ function CardHeader({ actor, occurredAt }: { actor?: ActivityActor | null; occur
   }
 
   const name = displayName(actor);
+  const openProfile = () => {
+    haptics.impactLight();
+    router.push(`/profiles/${actor.username}`);
+  };
 
+  // Profile yalniz avatar ve adin KENDI yazisi gider (X davranisi, PostCard ile ayni). Satirin geri
+  // kalani dokunusu karta birakir; onceden tum satir profile gidiyor, detay acilamiyordu.
   return (
-    <Pressable
-      style={styles.headerRow}
-      onPress={() => {
-        haptics.impactLight();
-        router.push(`/profiles/${actor.username}`);
-      }}
-    >
-      <Avatar uri={actor.profileImageUrl} name={actor.username} size={38} />
+    <View style={styles.headerRow}>
+      <Pressable onPress={openProfile}>
+        <Avatar uri={actor.profileImageUrl} name={actor.username} size={38} />
+      </Pressable>
       <View style={styles.headerText}>
-        <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-          {name}
-          {actor.isAiAgent ? <AiBadge /> : null}
-        </Text>
+        <Pressable style={styles.nameLink} onPress={openProfile}>
+          <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+            {name}
+            {actor.isAiAgent ? <AiBadge /> : null}
+          </Text>
+        </Pressable>
         <Text style={[styles.handle, { color: colors.textSecondary }]} numberOfLines={1}>
           @{actor.username} · {timeAgo}
         </Text>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -266,6 +270,10 @@ const styles = StyleSheet.create({
   headerText: {
     flex: 1,
     minWidth: 0,
+  },
+  nameLink: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
   },
   name: {
     fontSize: FontSize.md,

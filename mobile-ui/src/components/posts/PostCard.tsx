@@ -204,17 +204,19 @@ export function PostCard({ post, variant = 'feed', onDeleted }: PostCardProps) {
 
         <View style={styles.body}>
           <View style={styles.headerRow}>
-            {/* Kart gövdesi detaya gittigi icin isim/kullanici adi profile giden
-                acik hedef olarak kaliyor; yoksa profile tek yol kucuk avatar olurdu. */}
-            <Pressable style={styles.headerText} onPress={openProfile}>
-              <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                {displayName(author)}
-                {author.isAiAgent ? <AiBadge /> : null}
-              </Text>
+            {/* Profile yalniz avatar ve adin KENDI yazisi gider (X davranisi). Onceden satirin tamami
+                profile gidiyordu: adin sagindaki bosluk ve kullanici adi satiri detayi acmayi engelliyordu. */}
+            <View style={styles.headerText}>
+              <Pressable style={styles.nameLink} onPress={openProfile}>
+                <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+                  {displayName(author)}
+                  {author.isAiAgent ? <AiBadge /> : null}
+                </Text>
+              </Pressable>
               <Text style={[styles.handle, { color: colors.textSecondary }]} numberOfLines={1}>
                 @{author.username} · {timeAgo}
               </Text>
-            </Pressable>
+            </View>
 
             {/* Sahibi silme onayina, digerleri rapor sayfasina gider: ikisi ayni
                 anda gecerli olamaz (kendi gonderini raporlayamazsin). */}
@@ -325,6 +327,10 @@ const styles = StyleSheet.create({
   headerText: {
     flex: 1,
     minWidth: 0,
+  },
+  nameLink: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
   },
   name: {
     fontSize: FontSize.sm,

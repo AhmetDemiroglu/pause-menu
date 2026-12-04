@@ -151,34 +151,43 @@ export function UserLinkName({
         ? user.username
         : displayName(user);
 
-  const content = (
-    <>
-      <Text style={style} numberOfLines={numberOfLines}>
-        {label}
-        {user.isAiAgent ? <AiBadge /> : null}
-      </Text>
-      {children}
-    </>
+  const nameText = (
+    <Text style={style} numberOfLines={numberOfLines}>
+      {label}
+      {user.isAiAgent ? <AiBadge /> : null}
+    </Text>
   );
 
   // Gizli profilde de ayni kap korunur (bkz. UserLinkAvatar'daki aciklama).
   if (!pressable) {
-    return <View style={containerStyle}>{content}</View>;
+    return (
+      <View style={containerStyle}>
+        {nameText}
+        {children}
+      </View>
+    );
   }
 
+  // Dokunma hedefi yalniz adin KENDI yazisidir. Kap (cogu yerde flex:1) ve alt satir (zaman damgasi)
+  // dokunusu almaz: onceden adin sagindaki tum bosluk profile gidiyor, kartin detayi acilamiyordu.
   return (
-    <Pressable
-      style={containerStyle}
-      hitSlop={6}
-      onPress={() => {
-        onBeforeNavigate?.();
-        openProfile(user);
-      }}
-    >
-      {content}
-    </Pressable>
+    <View style={containerStyle}>
+      <Pressable
+        style={nameLinkStyle}
+        hitSlop={6}
+        onPress={() => {
+          onBeforeNavigate?.();
+          openProfile(user);
+        }}
+      >
+        {nameText}
+      </Pressable>
+      {children}
+    </View>
   );
 }
+
+const nameLinkStyle: ViewStyle = { alignSelf: 'flex-start', maxWidth: '100%' };
 
 interface UserLinkMentionProps {
   username: string;
