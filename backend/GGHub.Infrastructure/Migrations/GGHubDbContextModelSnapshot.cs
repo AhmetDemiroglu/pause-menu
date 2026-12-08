@@ -888,6 +888,9 @@ namespace GGHub.Infrastructure.Migrations
                     b.Property<string>("DescriptionTr")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("DescriptionTrFailedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("DetailSyncedAt")
                         .HasColumnType("timestamp with time zone");
 

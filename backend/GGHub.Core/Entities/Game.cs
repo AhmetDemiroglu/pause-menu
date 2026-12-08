@@ -23,6 +23,14 @@
         public double AverageRating { get; set; } = 0;
         public int RatingCount { get; set; } = 0;
         public string? DescriptionTr { get; set; }
+
+        /// <summary>
+        /// Son BASARISIZ ceviri denemesi (cikti yok, engellendi, kaynakla ayni dondu). Dolu ve tazeyse
+        /// ceviri job'u ve "Turkceye cevir" ucu oyunu yeniden denemez. Bu olmadan cevrilemeyen ayni
+        /// oyunlar 10 dakikada bir yeniden deneniyor ve gunluk ceviri payini bosa yakiyordu.
+        /// Basarili ceviride null'a doner.
+        /// </summary>
+        public DateTime? DescriptionTrFailedAt { get; set; }
         public string? MetacriticUrl { get; set; }
 
         /// <summary>

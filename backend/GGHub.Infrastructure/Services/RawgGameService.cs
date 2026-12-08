@@ -713,6 +713,13 @@ namespace GGHub.Infrastructure.Services
                 return "Çevrilecek açıklama bulunamadı.";
             }
 
+            // Yakin zamanda uretilemeyen ceviri yeniden denenmez: butona her basis ayni token'i bosa yakardi.
+            if (DescriptionTranslationJob.IsFailureFresh(game.DescriptionTrFailedAt, DateTime.UtcNow))
+            {
+                throw new GeminiTranslationFailedException(
+                    $"Ceviri yakin zamanda uretilemedi, yeniden denenmedi (gameId={gameId}).");
+            }
+
             var translatedText = await _geminiService.TranslateHtmlDescriptionAsync(game.Description);
 
             // null = ceviri uretilemedi. Iki kural birden:
@@ -724,12 +731,18 @@ namespace GGHub.Infrastructure.Services
             if (string.IsNullOrWhiteSpace(translatedText) ||
                 string.Equals(translatedText, game.Description, StringComparison.OrdinalIgnoreCase))
             {
+                game.DescriptionTrFailedAt = DateTime.UtcNow;
+                _context.Entry(game).Property(x => x.DescriptionTrFailedAt).IsModified = true;
+                await _context.SaveChangesAsync();
+
                 throw new GeminiTranslationFailedException(
                     $"Ceviri uretilemedi (gameId={gameId}).");
             }
 
             game.DescriptionTr = translatedText;
+            game.DescriptionTrFailedAt = null;
             _context.Entry(game).Property(x => x.DescriptionTr).IsModified = true;
+            _context.Entry(game).Property(x => x.DescriptionTrFailedAt).IsModified = true;
 
             await _context.SaveChangesAsync();
 

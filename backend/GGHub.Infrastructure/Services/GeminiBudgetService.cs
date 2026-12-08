@@ -63,6 +63,19 @@ namespace GGHub.Infrastructure.Services
             return fallback;
         }
 
+        /// <summary>
+        /// Bir cagrinin USD maliyeti. <paramref name="outputTokens"/> dusunmeyi icerir; dusunme payi
+        /// modelin dusunme fiyati varsa ondan, yoksa cikti fiyatindan sayilir.
+        /// </summary>
+        public static decimal CostOf(GeminiModelPrice price, int inputTokens, int outputTokens, int thinkingTokens)
+        {
+            var thinking = Math.Clamp(thinkingTokens, 0, Math.Max(0, outputTokens));
+            var thinkingPrice = price.ThinkingUsdPerMillion ?? price.OutputUsdPerMillion;
+            return (Math.Max(0, inputTokens) / 1_000_000m) * price.InputUsdPerMillion
+                 + ((Math.Max(0, outputTokens) - thinking) / 1_000_000m) * price.OutputUsdPerMillion
+                 + (thinking / 1_000_000m) * thinkingPrice;
+        }
+
         public async Task EnsureBudgetAvailableAsync(string source, string model, CancellationToken cancellationToken = default)
         {
             // Read the shared switch without the settings cache: API and Worker must see stops immediately.
@@ -105,16 +118,14 @@ namespace GGHub.Infrastructure.Services
             }
         }
 
-        public async Task RecordUsageAsync(string source, string model, int inputTokens, int outputTokens, CancellationToken cancellationToken = default)
+        public async Task RecordUsageAsync(string source, string model, int inputTokens, int outputTokens, int thinkingTokens, CancellationToken cancellationToken = default)
         {
             if (inputTokens <= 0 && outputTokens <= 0)
             {
                 return;
             }
 
-            var price = PriceOf(model);
-            var cost = (inputTokens / 1_000_000m) * price.InputUsdPerMillion
-                     + (outputTokens / 1_000_000m) * price.OutputUsdPerMillion;
+            var cost = CostOf(PriceOf(model), inputTokens, outputTokens, thinkingTokens);
 
             var dayKey = TodayKey();
             var now = DateTime.UtcNow;

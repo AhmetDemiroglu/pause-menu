@@ -308,7 +308,10 @@ namespace GGHub.Infrastructure.Services
             task.TargetPostId = created.Id;
             task.TargetGameId = plan.Game?.Id;
             task.ConversationId = conversation.Id;
-            return new Outcome(AiAgentTaskStatus.Done, $"[{plan.Kind}] {Summary(text.Text)}", created.Id, text);
+            // Ozet admin panelinde gorunur: ham metindeki oyun yer tutucusu yayinlanan gonderide zaten
+            // degistiriliyor, ozette de oyun adiyla gosterilir.
+            var summaryText = plan.Game is null ? text.Text : text.Text.Replace(AiContentWriter.GamePlaceholder, plan.Game.Name);
+            return new Outcome(AiAgentTaskStatus.Done, $"[{plan.Kind}] {Summary(summaryText)}", created.Id, text);
         }
 
         private static IEnumerable<AiConversationKind> KindOrder()

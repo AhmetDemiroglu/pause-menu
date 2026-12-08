@@ -19,8 +19,10 @@ namespace GGHub.Application.Interfaces
         /// <summary>
         /// Gemini'nin donen gercek token sayilariyla harcamayi atomik olarak isler.
         /// Tahmin kullanilmaz: tahmine dayanan tavan, tavan degildir.
+        /// <paramref name="outputTokens"/> dusunme token'larini ICERIR; <paramref name="thinkingTokens"/>
+        /// bunun ne kadarinin dusunme oldugunu soyler (fiyati farkli olan modeller icin).
         /// </summary>
-        Task RecordUsageAsync(string source, string model, int inputTokens, int outputTokens, CancellationToken cancellationToken = default);
+        Task RecordUsageAsync(string source, string model, int inputTokens, int outputTokens, int thinkingTokens, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Token yakmayan ama Google'in kotasindan DUSEN cagrilari (429) sayar.

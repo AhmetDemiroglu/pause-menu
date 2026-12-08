@@ -33,7 +33,9 @@ namespace GGHub.Infrastructure.Settings
 
             // Haber gorseli. 1024 px gorsel 1.120 cikti token'i = 0,0336 USD (aistudio.google.com/docs/pricing,
             // 22 Kas 2026, ucretsiz katman yok). Bu satir olmasa sayac modeli taniyamaz ve harcamayi yanlis yazar.
-            ["gemini-3.1-flash-lite-image"] = new() { InputUsdPerMillion = 0.25m, OutputUsdPerMillion = 30m },
+            // Dusunme token'lari metin fiyatindan (1,50 USD) faturalanir. 12 Kas-9 Ara 2026 faturasiyla
+            // karsilastirildi: 178 gorsel icin Google 298 TL, sayac (dusunmeyi 30 USD'den sayarak) 381 TL yaziyordu.
+            ["gemini-3.1-flash-lite-image"] = new() { InputUsdPerMillion = 0.25m, OutputUsdPerMillion = 30m, ThinkingUsdPerMillion = 1.50m },
         };
     }
 
@@ -41,6 +43,12 @@ namespace GGHub.Infrastructure.Settings
     {
         public decimal InputUsdPerMillion { get; set; }
         public decimal OutputUsdPerMillion { get; set; }
+
+        /// <summary>
+        /// Dusunme token'larinin fiyati. Bos ise cikti fiyati gecerlidir (metin modelleri). Gorsel
+        /// modellerinde cikti fiyati gorsel token'ina aittir, dusunme metin fiyatindan faturalanir.
+        /// </summary>
+        public decimal? ThinkingUsdPerMillion { get; set; }
 
         public bool IsFree => InputUsdPerMillion == 0m && OutputUsdPerMillion == 0m;
     }

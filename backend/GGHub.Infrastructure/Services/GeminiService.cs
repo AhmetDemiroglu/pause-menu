@@ -40,6 +40,42 @@ namespace GGHub.Infrastructure.Services
                 return null;
             }
 
+            // Uzun aciklama parcalanir: tek cagride cikti sinirina carpip yarim kalan ceviri hem atiliyor
+            // hem de yakilan token bosa gidiyordu. Sinira sigan metin tek parcadir (eski davranis).
+            var chunks = TranslationChunker.Split(englishText);
+            if (chunks.Count == 1)
+            {
+                return await TranslateChunkAsync(englishText, cancellationToken);
+            }
+
+            var translated = new System.Text.StringBuilder(englishText.Length + englishText.Length / 4);
+            foreach (var chunk in chunks)
+            {
+                // Yalniz bosluk/satir sonu olan parca cagriya degmez, oldugu gibi aktarilir.
+                if (string.IsNullOrWhiteSpace(chunk))
+                {
+                    translated.Append(chunk);
+                    continue;
+                }
+
+                var part = await TranslateChunkAsync(chunk, cancellationToken);
+                if (part is null)
+                {
+                    // Tek parca bile uretilemediyse yarim ceviri yazilmaz.
+                    return null;
+                }
+
+                // Model bastaki/sondaki boslugu kirpar; parcalar yapismasin diye ozgun kenar boslugu geri konur.
+                var lead = chunk.Length - chunk.TrimStart().Length;
+                var trail = chunk.Length - chunk.TrimEnd().Length;
+                translated.Append(chunk, 0, lead).Append(part).Append(chunk, chunk.Length - trail, trail);
+            }
+
+            return translated.ToString().Trim();
+        }
+
+        private async Task<string?> TranslateChunkAsync(string englishText, CancellationToken cancellationToken)
+        {
             // Tavan servisin ICINDE, job'da degil: boylece /translate ucu dahil her cagri yolu
             // ayni deftere yazar. Job'a koysaydik uc acikta kalirdi.
             await _budget.EnsureBudgetAvailableAsync(GeminiSources.Translation, _settings.Model, cancellationToken);
@@ -202,11 +238,11 @@ namespace GGHub.Infrastructure.Services
             // Token'lar yandi: metni kullanabilsek de kullanamasak da harcamayi isle.
             // Aksi halde surekli MAX_TOKENS'a carpan bir girdi butceyi sessizce sizdirirdi.
             var inputTokens = result?.UsageMetadata?.PromptTokenCount ?? 0;
-            var outputTokens = (result?.UsageMetadata?.CandidatesTokenCount ?? 0)
-                             + (result?.UsageMetadata?.ThoughtsTokenCount ?? 0);
+            var thinkingTokens = result?.UsageMetadata?.ThoughtsTokenCount ?? 0;
+            var outputTokens = (result?.UsageMetadata?.CandidatesTokenCount ?? 0) + thinkingTokens;
             if (inputTokens > 0 || outputTokens > 0)
             {
-                await _budget.RecordUsageAsync(source, model, inputTokens, outputTokens, cancellationToken);
+                await _budget.RecordUsageAsync(source, model, inputTokens, outputTokens, thinkingTokens, cancellationToken);
             }
 
             var candidate = result?.Candidates?.FirstOrDefault();
@@ -283,12 +319,14 @@ namespace GGHub.Infrastructure.Services
                 return null;
             }
 
+            // Gorsel modelinde dusunme token'lari gorsel fiyatindan DEGIL metin fiyatindan faturalanir
+            // (GeminiModelPrice.ThinkingUsdPerMillion). Ayri gecilmezse gorsel maliyeti ~%28 fazla yazilir.
             var inputTokens = result?.UsageMetadata?.PromptTokenCount ?? 0;
-            var outputTokens = (result?.UsageMetadata?.CandidatesTokenCount ?? 0)
-                             + (result?.UsageMetadata?.ThoughtsTokenCount ?? 0);
+            var thinkingTokens = result?.UsageMetadata?.ThoughtsTokenCount ?? 0;
+            var outputTokens = (result?.UsageMetadata?.CandidatesTokenCount ?? 0) + thinkingTokens;
             if (inputTokens > 0 || outputTokens > 0)
             {
-                await _budget.RecordUsageAsync(source, model, inputTokens, outputTokens, cancellationToken);
+                await _budget.RecordUsageAsync(source, model, inputTokens, outputTokens, thinkingTokens, cancellationToken);
             }
 
             var inline = result?.Candidates?.FirstOrDefault()?.Content?.Parts?

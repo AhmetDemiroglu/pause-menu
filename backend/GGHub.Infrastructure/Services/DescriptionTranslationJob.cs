@@ -32,6 +32,18 @@ namespace GGHub.Infrastructure.Services
         private readonly HashSet<int> _untranslatable = new();
         private const int MaxUntranslatableTracked = 2000;
 
+        /// <summary>
+        /// Cevirisi uretilemeyen oyun bu sure dolmadan yeniden denenmez (Game.DescriptionTrFailedAt).
+        /// Bellekteki liste yetmiyordu: kuyruk bosalinca temizleniyor, bot yeniden baslayinca siliniyordu;
+        /// ayni ~11 oyun 10 dakikada bir denenip her seferinde cikti sinirina kadar token yakiyordu
+        /// (olculdu, 8 Ara 2026: gunluk 80 bin cikti token'inin ~61 bini). Sure kalici degil: gecici bir
+        /// Gemini arizasi oyunu sonsuza dek kara listeye almaz.
+        /// </summary>
+        public static readonly TimeSpan RetryFailedAfter = TimeSpan.FromDays(7);
+
+        public static bool IsFailureFresh(DateTime? failedAt, DateTime utcNow)
+            => failedAt is DateTime at && utcNow - at < RetryFailedAfter;
+
         private readonly IServiceProvider _serviceProvider;
         private readonly ILogger<DescriptionTranslationJob> _logger;
         private readonly DescriptionTranslationSettings _settings;
@@ -142,10 +154,12 @@ namespace GGHub.Infrastructure.Services
                 // "?? 0" SART: Postgres'te ORDER BY x DESC NULL'lari BASA koyuyor (NULLS FIRST).
                 // Bu olmadan butce, RawgAdded'i NULL olan degersiz oyunlarda yanardi.
                 var skipIds = _untranslatable.ToList();
+                var retryBefore = DateTime.UtcNow - RetryFailedAfter;
                 var batch = await context.Games
                     .Where(g => g.Description != null
                                 && g.Description != ""
                                 && (g.DescriptionTr == null || g.DescriptionTr == g.Description)
+                                && (g.DescriptionTrFailedAt == null || g.DescriptionTrFailedAt < retryBefore)
                                 && !skipIds.Contains(g.Id))
                     .OrderByDescending(g => g.RawgAdded ?? 0)
                     .Take(_settings.BatchSize)
@@ -218,11 +232,18 @@ namespace GGHub.Infrastructure.Services
                     if (string.IsNullOrWhiteSpace(result) ||
                         string.Equals(result, description, StringComparison.OrdinalIgnoreCase))
                     {
-                        _logger.LogInformation("[Translation] Ceviri uretilemedi, atlandi: '{Name}'", item.Name);
+                        _logger.LogInformation(
+                            "[Translation] Ceviri uretilemedi, {Days} gun sonra yeniden denenecek: '{Name}'",
+                            RetryFailedAfter.TotalDays, item.Name);
                         if (_untranslatable.Count < MaxUntranslatableTracked)
                         {
                             _untranslatable.Add(item.Id);
                         }
+
+                        // Kalici isaret: bellekteki liste kuyruk bosalinca ve yeniden baslatmada siliniyor.
+                        game.DescriptionTrFailedAt = DateTime.UtcNow;
+                        context.Entry(game).Property(x => x.DescriptionTrFailedAt).IsModified = true;
+                        await context.SaveChangesAsync(stoppingToken);
                         consecutiveErrors++;
 
                         if (consecutiveErrors >= _settings.MaxConsecutiveErrors)
@@ -236,7 +257,9 @@ namespace GGHub.Infrastructure.Services
 
                     consecutiveErrors = 0;
                     game.DescriptionTr = result;
+                    game.DescriptionTrFailedAt = null;
                     context.Entry(game).Property(x => x.DescriptionTr).IsModified = true;
+                    context.Entry(game).Property(x => x.DescriptionTrFailedAt).IsModified = true;
                     await context.SaveChangesAsync(stoppingToken);
                     translated++;
 
