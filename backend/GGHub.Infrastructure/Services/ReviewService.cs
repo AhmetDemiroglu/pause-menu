@@ -233,7 +233,8 @@ namespace GGHub.Infrastructure.Services
         public async Task<(double Average, int Count)> GetGameRatingSummaryAsync(int gameId)
         {
             var ratings = await _context.Reviews
-                .Where(r => r.GameId == gameId && !r.User.IsAiAgent)
+                .Where(r => r.GameId == gameId)
+                .Where(GameScore.Counts)
                 .Select(r => r.Rating)
                 .ToListAsync();
 
@@ -444,14 +445,15 @@ namespace GGHub.Infrastructure.Services
         }
 
         /// <summary>
-        /// GGHub puani yalnizca INSAN incelemelerinden. AI bot incelemeleri listede gorunur
-        /// (AI rozetiyle) ama ortalamaya ve sayiya girmez: botlar bir oyunun puanini sisirip
-        /// ya da dusurup gercek kullanici gorusunun yerine gecmemeli.
+        /// Saklanan oyun puani. Hangi incelemenin sayildigi GameScore.Counts'ta: AI bot, banli ve
+        /// silinmis hesap disarida. AI bot incelemeleri listede gorunur (AI rozetiyle) ama ortalamaya
+        /// ve sayiya girmez.
         /// </summary>
         private async Task UpdateGameRatingStatisticsAsync(int gameId)
         {
             var stats = await _context.Reviews
-                .Where(r => r.GameId == gameId && !r.User.IsAiAgent)
+                .Where(r => r.GameId == gameId)
+                .Where(GameScore.Counts)
                 .GroupBy(r => r.GameId)
                 .Select(g => new
                 {

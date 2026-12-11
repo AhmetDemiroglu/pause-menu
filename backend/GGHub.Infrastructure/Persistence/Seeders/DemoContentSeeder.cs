@@ -380,22 +380,12 @@ namespace GGHub.Infrastructure.Persistence.Seeders
 
             // --- Sayac onarimi ------------------------------------------------------------
 
-            // Oyun puani: kalan INSAN incelemelerinden (AI botlari puana girmez, bkz. ReviewService).
             // Sayac onarimi KUME TABANLI: her etkilenen kayit icin ayri sorgu atmak (eski surum) eski
             // sahte hesaplarin yuzlerce oyuna yayilmis incelemelerinde dakikalar suruyordu ve istek
             // zaman asimina dusup transaction geri aliniyordu (28 Eyl 2026). Tek UPDATE, ilintili alt sorgu.
 
-            // Oyun puani: kalan INSAN incelemelerinden (AI botlari puana girmez, bkz. ReviewService).
-            if (affectedGameIds.Count > 0)
-            {
-                await _context.Games.Where(g => affectedGameIds.Contains(g.Id)).ExecuteUpdateAsync(set => set
-                    .SetProperty(g => g.AverageRating, g => _context.Reviews
-                        .Where(r => r.GameId == g.Id && !r.User.IsAiAgent)
-                        .Average(r => (double?)r.Rating) ?? 0)
-                    .SetProperty(g => g.RatingCount, g => _context.Reviews
-                        .Count(r => r.GameId == g.Id && !r.User.IsAiAgent)),
-                    cancellationToken);
-            }
+            // Oyun puani: kural GameScore.Counts (bot, banli ve silinmis hesap puana girmez).
+            await GameRatingStats.RecalculateAsync(_context, affectedGameIds, cancellationToken);
 
             if (affectedPostIds.Count > 0)
             {

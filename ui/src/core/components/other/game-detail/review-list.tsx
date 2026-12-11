@@ -16,12 +16,14 @@ interface ReviewListProps {
     gameSlug: string;
     /** Sunucuda anonim cekilen incelemeler (page.tsx): ilk HTML'de cizilir. */
     initialReviews?: Review[] | null;
+    /** Oyunun puanina giren inceleme sayisi (GameDto.gghubRatingCount). Listeyle farki gizli incelemelerdir. */
+    ratingCount?: number;
     onAddReview?: () => void;
     /** Oyun henuz cikmadi: inceleme yazma dugmeleri gizlenir. */
     reviewLocked?: boolean;
 }
 
-export const ReviewList = ({ gameId, gameName, gameSlug, initialReviews = null, onAddReview, reviewLocked = false }: ReviewListProps) => {
+export const ReviewList = ({ gameId, gameName, gameSlug, initialReviews = null, ratingCount = 0, onAddReview, reviewLocked = false }: ReviewListProps) => {
     const queryClient = useQueryClient();
     const t = useI18n();
     const { isAuthenticated } = useAuth();
@@ -99,6 +101,12 @@ export const ReviewList = ({ gameId, gameName, gameSlug, initialReviews = null, 
         return result;
     }, [reviews, searchQuery, sortBy]);
 
+    // Puana giren ama listede olmayan incelemeler: yazarin profili gizli ya da aranizda engel var
+    // (kural: backend GameScore.Counts). Puan bot incelemelerini saymaz, listeden de botlar dusulur.
+    // Oyun ve liste ayri isteklerle tazelendigi icin kisa sureli fark eksiye dusmesin. Liste gelmediyse
+    // (yukleniyor ya da hata) sayi hesaplanmaz: aksi halde butun puan "gizli" gorunur.
+    const hiddenCount = reviews ? Math.max(0, ratingCount - reviews.filter((r) => !r.user.isAiAgent).length) : 0;
+
     const handleDelete = (id: number) => mutateDelete(id);
     const handleUpdate = (id: number, content: string) => {
         const originalReview = reviews?.find((r) => r.id === id);
@@ -132,16 +140,18 @@ export const ReviewList = ({ gameId, gameName, gameSlug, initialReviews = null, 
                 <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mb-4">
                     <MessageSquare size={32} className="text-muted-foreground" />
                 </div>
-                <h3 className="text-xl font-bold text-foreground mb-2">{t("reviewList.emptyTitle")}</h3>
+                <h3 className="text-xl font-bold text-foreground mb-2">{t(hiddenCount > 0 ? "reviewList.emptyHiddenTitle" : "reviewList.emptyTitle")}</h3>
                 <p className="text-muted-foreground max-w-md mx-auto mb-6">
                     <span className="font-semibold text-foreground">
-                        {t(reviewLocked ? "reviewList.emptyLockedDescription" : "reviewList.emptyDescription", { gameName })}
+                        {hiddenCount > 0
+                            ? t("reviewList.emptyHiddenDescription", { gameName, count: hiddenCount })
+                            : t(reviewLocked ? "reviewList.emptyLockedDescription" : "reviewList.emptyDescription", { gameName })}
                     </span>
                 </p>
                 {reviewLocked ? null : (
                     <button onClick={onAddReview} className="px-6 py-2.5 bg-primary text-primary-foreground rounded-lg font-bold hover:bg-primary/90 transition-all flex items-center gap-2 cursor-pointer">
                         <MessageSquare size={18} />
-                        {t("reviewList.writeFirst")}
+                        {t(hiddenCount > 0 ? "reviewList.write" : "reviewList.writeFirst")}
                     </button>
                 )}
             </div>
@@ -194,6 +204,8 @@ export const ReviewList = ({ gameId, gameName, gameSlug, initialReviews = null, 
                     <div className="text-center py-12 text-muted-foreground">{searchQuery ? t("reviewList.noResults") : t("reviewList.empty")}</div>
                 )}
             </div>
+
+            {hiddenCount > 0 && !searchQuery ? <p className="text-center text-sm text-muted-foreground">{t("reviewList.hiddenNote", { count: hiddenCount })}</p> : null}
         </div>
     );
 };

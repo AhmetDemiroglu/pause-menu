@@ -263,6 +263,9 @@ namespace GGHub.Infrastructure.Services
             user.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
+
+            // Banli hesabin puani ortalamadan cikar (GameScore.Counts); incelemesi zaten listelenmiyor.
+            await GameRatingStats.RecalculateForUserAsync(_context, userId);
             return true;
         }
 
@@ -280,6 +283,9 @@ namespace GGHub.Infrastructure.Services
             user.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
+
+            // Ban kalkinca puani ortalamaya geri girer.
+            await GameRatingStats.RecalculateForUserAsync(_context, userId);
             return true;
         }
 

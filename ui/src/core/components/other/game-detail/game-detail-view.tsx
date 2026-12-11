@@ -113,6 +113,7 @@ export const GameDetailView = ({ idOrSlug, initialGame = null, initialReviews = 
                                 gameName={game.name}
                                 gameSlug={game.slug}
                                 initialReviews={initialReviews}
+                                ratingCount={game.gghubRatingCount ?? 0}
                                 onAddReview={handleOpenReviewModal}
                                 reviewLocked={reviewLocked}
                             />

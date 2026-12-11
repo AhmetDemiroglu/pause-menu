@@ -153,16 +153,8 @@ namespace GGHub.Infrastructure.Services
 
             // ---- 4) Puanlar: silinen inceleme ve liste puanlari ortalamadan cikar ----
 
-            if (gameIds.Count > 0)
-            {
-                // ReviewService.UpdateGameRatingStatisticsAsync ile ayni kural: bot puani ortalamaya girmez.
-                await db.Games.Where(g => gameIds.Contains(g.Id))
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(g => g.RatingCount, g => db.Reviews.Count(r => r.GameId == g.Id && !r.User.IsAiAgent))
-                        .SetProperty(g => g.AverageRating, g => db.Reviews
-                            .Where(r => r.GameId == g.Id && !r.User.IsAiAgent)
-                            .Average(r => (double?)r.Rating) ?? 0), ct);
-            }
+            // ReviewService ile ayni kural (GameScore.Counts): bot, banli ve silinmis hesap puani girmez.
+            await GameRatingStats.RecalculateAsync(db, gameIds, ct);
 
             if (ratedListIds.Count > 0)
             {

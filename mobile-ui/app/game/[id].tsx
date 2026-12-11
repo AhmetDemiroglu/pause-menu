@@ -153,6 +153,13 @@ export default function GameDetailScreen() {
   }
 
   const reviewLocked = isGameUnreleased(game);
+  // Puana giren ama listede olmayan incelemeler: yazarin profili gizli ya da aranizda engel var
+  // (kural: backend GameScore.Counts). Puan bot incelemelerini saymaz, listeden de botlar dusulur.
+  // Oyun ve liste ayri isteklerle tazelendigi icin kisa sureli fark eksiye dusmesin. Liste gelmediyse
+  // (yukleniyor ya da hata) sayi hesaplanmaz: aksi halde butun puan "gizli" gorunur.
+  const hiddenReviewCount = reviews
+    ? Math.max(0, (game.gghubRatingCount ?? 0) - reviews.filter((r) => !r.user.isAiAgent).length)
+    : 0;
 
   return (
     <SwipeBackEdge>
@@ -260,17 +267,28 @@ export default function GameDetailScreen() {
             {messages.games.reviews}
           </Text>
           {reviews && reviews.length > 0 ? (
-            reviews.map((review, index) => (
-              <ReviewCard key={`${review.id}-${index}`} review={review} gameId={game.rawgId} />
-            ))
+            <>
+              {reviews.map((review, index) => (
+                <ReviewCard key={`${review.id}-${index}`} review={review} gameId={game.rawgId} />
+              ))}
+              {hiddenReviewCount > 0 && (
+                <Text style={[styles.hiddenReviewsNote, { color: colors.textMuted }]}>
+                  {messages.games.reviewsHiddenNote.replace('{count}', String(hiddenReviewCount))}
+                </Text>
+              )}
+            </>
           ) : (
             <View style={styles.noReviews}>
               <Ionicons name="chatbubble-outline" size={36} color={colors.textMuted} />
               <Text style={[styles.noReviewsTitle, { color: colors.text }]}>
-                {messages.games.noReviews}
+                {hiddenReviewCount > 0 ? messages.games.noReviewsHiddenTitle : messages.games.noReviews}
               </Text>
               <Text style={[styles.noReviewsDesc, { color: colors.textMuted }]}>
-                {reviewLocked ? messages.games.noReviewsLockedDescription : messages.games.noReviewsDescription}
+                {hiddenReviewCount > 0
+                  ? messages.games.noReviewsHiddenDescription.replace('{count}', String(hiddenReviewCount))
+                  : reviewLocked
+                    ? messages.games.noReviewsLockedDescription
+                    : messages.games.noReviewsDescription}
               </Text>
             </View>
           )}
@@ -402,6 +420,11 @@ const styles = StyleSheet.create({
   noReviewsDesc: {
     fontSize: FontSize.sm,
     textAlign: 'center',
+  },
+  hiddenReviewsNote: {
+    fontSize: FontSize.sm,
+    textAlign: 'center',
+    marginTop: Spacing.sm,
   },
   adminSection: {
     paddingHorizontal: Spacing.lg,
