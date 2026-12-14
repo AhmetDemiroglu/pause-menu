@@ -25,6 +25,20 @@ const nextConfig: NextConfig = {
         imgOptConcurrency: 1,
         // Buyuk gorselleri parca parca oku, tamamini bellege acma.
         imgOptSequentialRead: true,
+        /**
+         * Diske onbellek YAZMA (gorsel optimizer'in .next/cache/images'i ve fetch onbelleginin
+         * .next/cache/fetch-cache'i). Ikisinin de boyut siniri ve temizligi yok; kapta yazilan her
+         * dosya sayfa onbellegi olarak RAM'e sayiliyor ve Railway RAM'i GB-ay basina faturaliyor.
+         * 12 Ara 2026: konut proxy'li bir kazici 2 saatte ~80 bin benzersiz /_next/image istedi,
+         * onbellek ~2,3 GB buyudu, web servisi 1,2 GB'tan 5,3 GB'a cikip deploy'a kadar orada kaldi
+         * (gunde ~1,8 $). Yerel Linux kabinde dogrulandi: surec bellegi sabit, artis tamamen dosya
+         * onbellegi; klasor silinince bellek aninda dusuyor.
+         * Bedeli: Cloudflare'de kacan gorsel her seferinde yeniden islenir (WebP, ucuz CPU). Fetch
+         * onbellegi bellekte kalir (cacheMaxMemorySize, varsayilan 50 MB LRU); derlemede uretilen
+         * statik sayfalar diskten okunmaya devam eder. Next 15.4.11'de image-optimizer.js set() ve
+         * file-system-cache.js set() bu bayrak kapaliyken hic yazmiyor.
+         */
+        isrFlushToDisk: false,
     },
     /**
      * Oyun detayi Vercel CDN'inde onbellekli. Kok layout headers() okudugu icin sayfa her istekte
