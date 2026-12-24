@@ -1,6 +1,6 @@
 import Image from "next/image";
-import logoOnDark from "@core/assets/logo-primary-on-dark.png";
-import logoOnLight from "@core/assets/logo-primary-on-light.png";
+import logoOnDark from "@core/assets/logo-primary-on-dark-web.webp";
+import logoOnLight from "@core/assets/logo-primary-on-light-web.webp";
 import { cn } from "@core/lib/utils";
 
 type BrandScriptLogoProps = {

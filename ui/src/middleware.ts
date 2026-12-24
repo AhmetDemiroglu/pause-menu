@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appReleaseMaintenanceResponse, isApiHost, isMaintenanceModeOn, maintenanceJsonResponse, maintenancePageResponse, type MaintenanceLocale } from "@/core/lib/maintenance";
+import { resolveLegacyImageUrl } from "@/core/lib/legacy-image-url";
 import { isOriginAllowed } from "@/core/lib/origin-auth";
 import { buildLocalizedPathname, countryToLocale, defaultLocale, isLocale, localeCookieName, localeHeaderName, localeManualCookieName, normalizeLocale, parseAcceptLanguage } from "@/i18n/config";
 
@@ -80,6 +81,15 @@ export function middleware(request: NextRequest) {
         return new NextResponse(null, { status: 403 });
     }
 
+    // Kalkan gorsel optimizer'in eski adresleri: kaynaga kalici yonlendirme, sunucuda islem yok.
+    if (pathname === "/_next/image") {
+        const target = resolveLegacyImageUrl(request.nextUrl.searchParams);
+        if (!target) return new NextResponse(null, { status: 404 });
+        const redirect = NextResponse.redirect(new URL(target, request.url), 308);
+        redirect.headers.set("Cache-Control", "public, max-age=2592000");
+        return redirect;
+    }
+
     // Matcher artik /_next/image, sitemap ve robots gibi noktali yollari da kilit icin yakaliyor.
     // Bunlar eskiden middleware'e hic girmiyordu; kilitten sonra eskisi gibi dokunmadan gecer.
     if (pathname.startsWith("/_next") || publicFilePattern.test(pathname)) {
@@ -135,7 +145,7 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-    // Yalniz derleme ciktisi (hash'li, Cloudflare'de 30 gun onbellekli) disarida. Gorsel optimizer,
+    // Yalniz derleme ciktisi (hash'li, Cloudflare'de 30 gun onbellekli) disarida. Eski gorsel adresleri,
     // sitemap'ler ve robots origin kilidinden gecsin diye noktali yollar artik dahil.
     matcher: ["/((?!_next/static).*)"],
 };

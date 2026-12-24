@@ -21,15 +21,13 @@ export const coverWallGames: CoverWallGame[] = games;
 export const COVER_WALL_COLUMNS = 16;
 
 /**
- * Kapak adresi. IGDB kapagi zaten kucuk (264 px genislik, ~25 KB) ve dogrudan kendi CDN'inden iner.
- * Steam kutusu 300x450 ve 55-80 KB oldugu icin optimizer'dan tek genislikte gecer (~14 KB, Cloudflare'de
- * 30 gun onbellekli).
+ * Kapak adresi, ikisi de dogrudan kaynagin CDN'inden iner. IGDB 264 px genislik (~25 KB), Steam kutusu
+ * 300x450 (55-80 KB). Sunucuda yeniden isleme kalkti: core/lib/image-loader.ts.
  */
 export function coverUrl(cover: string): string {
     const [source, id] = cover.split(":");
     if (source === "igdb") return `https://images.igdb.com/igdb/image/upload/t_cover_big/${id}.webp`;
-    const steam = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/library_600x900.jpg`;
-    return `/_next/image?url=${encodeURIComponent(steam)}&w=256&q=75`;
+    return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/library_600x900.jpg`;
 }
 
 /** Oyun karti penceresindeki buyuk kapak. */

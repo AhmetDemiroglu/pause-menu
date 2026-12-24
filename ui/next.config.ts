@@ -19,12 +19,6 @@ const nextConfig: NextConfig = {
      */
     htmlLimitedBots: /.*/,
     experimental: {
-        // Gorsel optimizer'da tek is parcacigi: her libvips is parcacigi kendi tamponunu tutuyor.
-        // Railway'de cekirdek sayisi yuksek oldugu icin varsayilan (cekirdek/2) bellegi katliyordu.
-        // Gorseller Cloudflare'de onbellekli, origin'e dusen islem az; hiz kaybi fark edilmez.
-        imgOptConcurrency: 1,
-        // Buyuk gorselleri parca parca oku, tamamini bellege acma.
-        imgOptSequentialRead: true,
         /**
          * Diske onbellek YAZMA (gorsel optimizer'in .next/cache/images'i ve fetch onbelleginin
          * .next/cache/fetch-cache'i). Ikisinin de boyut siniri ve temizligi yok; kapta yazilan her
@@ -33,8 +27,8 @@ const nextConfig: NextConfig = {
          * onbellek ~2,3 GB buyudu, web servisi 1,2 GB'tan 5,3 GB'a cikip deploy'a kadar orada kaldi
          * (gunde ~1,8 $). Yerel Linux kabinde dogrulandi: surec bellegi sabit, artis tamamen dosya
          * onbellegi; klasor silinince bellek aninda dusuyor.
-         * Bedeli: Cloudflare'de kacan gorsel her seferinde yeniden islenir (WebP, ucuz CPU). Fetch
-         * onbellegi bellekte kalir (cacheMaxMemorySize, varsayilan 50 MB LRU); derlemede uretilen
+         * Gorsel optimizer 24 Ara 2026'da tamamen kalkti (images.loader), bayrak fetch onbellegi icin
+         * duruyor. Fetch onbellegi bellekte kalir (cacheMaxMemorySize, varsayilan 50 MB LRU); derlemede uretilen
          * statik sayfalar diskten okunmaya devam eder. Next 15.4.11'de image-optimizer.js set() ve
          * file-system-cache.js set() bu bayrak kapaliyken hic yazmiyor.
          */
@@ -65,91 +59,14 @@ const nextConfig: NextConfig = {
         return config;
     },
     images: {
-        // Yalniz WebP: AVIF kodlamasi sharp'ta WebP'nin birkac kati CPU ve bellek yiyordu, botlarin
-        // gezdigi her kart gorseli Railway'de islemci yakiyordu. Her format ayri onbellek kopyasi demek.
-        formats: ["image/webp"],
         /**
-         * Optimizer kotuye kullanim freni (/_next/image Cloudflare'de onbelleksiz, her istek Railway'e
-         * duser). Kodda quality verilmiyor (varsayilan 75); acik birakilirsa q=1..100 x her genislik
-         * ayri bir yeniden isleme demekti. 3840 genisligi kaldirildi: en pahali donusumdu (4K ekran
-         * disinda istenmiyordu); 2048 retina hero gorseli icin kaldi. Gorsel adresleri degismiyor (R2 adlari benzersiz, oyun
-         * gorselleri sabit), 30 gun onbellek guvenli; varsayilan 60 sn her dakika yeniden isletiyordu.
+         * Gorsel optimizer KAPALI: gorseller Railway'de islenmez, kaynagin CDN'inden iner (nedeni ve
+         * kurallar core/lib/image-loader.ts). Eski /_next/image adreslerini middleware kaynaga
+         * yonlendirir (core/lib/legacy-image-url.ts); redirects() /_next altinda calismiyor.
          */
-        qualities: [75],
+        loader: "custom",
+        loaderFile: "./src/core/lib/image-loader.ts",
         deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048],
-        minimumCacheTTL: 2592000,
-        remotePatterns: [
-            {
-                protocol: "https",
-                hostname: "localhost",
-                port: "7263",
-                pathname: "/images/**",
-            },
-            {
-                protocol: "https",
-                hostname: "media.rawg.io",
-                pathname: "/media/**",
-            },
-            {
-                // Eski demo hesap avatarlari (DemoContentSeeder: i.pravatar.cc/300?u=...). Yol sabit;
-                // yolsuz desen optimizer'i bu alan adindaki her gorsel icin acik proxy yapiyordu.
-                protocol: "https",
-                hostname: "i.pravatar.cc",
-                pathname: "/300",
-            },
-            {
-                // AI bot avatarlari (illustrasyon, gercek fotograf DEGIL). AiAgentPersonas.AvatarUrl.
-                protocol: "https",
-                hostname: "api.dicebear.com",
-                pathname: "/9.x/**",
-            },
-            {
-                // R2 (profil fotoğrafı + kapak görseli). Buraya eklenmediği sürece bu görseller
-                // next/image'dan geçemiyordu; ham <img> ile tam çözünürlükte iniyorlardı.
-                protocol: "https",
-                hostname: "assets.pausemenu.app",
-            },
-            {
-                // Google ile giriş yapan kullanıcıların ProfileImageUrl'i doğrudan Google CDN'ini
-                // gösteriyor (AuthService, OAuth "picture" alanı).
-                // Profil fotograflari /a/ (eskiler /a-/) altinda; yolsuz desen Google'in tum kullanici
-                // icerigini optimizer'dan gecirmeye izin veriyordu.
-                protocol: "https",
-                hostname: "lh3.googleusercontent.com",
-                pathname: "/a/**",
-            },
-            {
-                protocol: "https",
-                hostname: "lh3.googleusercontent.com",
-                pathname: "/a-/**",
-            },
-            {
-                // IGDB kapak/görselleri. Buraya eklenmediği sürece next/image bu görselleri
-                // REDDEDİYOR ve hero slaytı bomboş görünüyordu (detay sayfası ham <img>
-                // kullandığı için orada sorun yoktu, hata bu yüzden geç fark edildi).
-                protocol: "https",
-                hostname: "images.igdb.com",
-                pathname: "/igdb/image/**",
-            },
-            {
-                // Steam mağaza görselleri (header_image). Steam birden fazla CDN ana makinesi
-                // kullanıyor; hepsi aynı yol şemasını paylaşıyor.
-                protocol: "https",
-                hostname: "shared.akamai.steamstatic.com",
-            },
-            {
-                protocol: "https",
-                hostname: "shared.cloudflare.steamstatic.com",
-            },
-            {
-                protocol: "https",
-                hostname: "cdn.akamai.steamstatic.com",
-            },
-            {
-                protocol: "https",
-                hostname: "cdn.cloudflare.steamstatic.com",
-            },
-        ],
     },
     devIndicators: false,
 };
