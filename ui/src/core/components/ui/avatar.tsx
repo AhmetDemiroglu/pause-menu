@@ -24,7 +24,8 @@ function Avatar({
 
 /**
  * Avatar dogrudan kaynagindan iner, sunucuda yeniden islenmez (gerekce core/lib/image-loader.ts).
- * Yeni profil fotograflari yuklenirken kucuk WebP'ye cevriliyor (PhotoService), birkac KB tutuyor.
+ * Yuklenen profil fotografi PhotoService'te kucultulup WebP'ye cevriliyor. Bu kuraldan once yuklenmis
+ * eski JPG'ler oldugu gibi iner (olculen iki dosya 247 ve 282 KB).
  * RAWG gibi boyut sunan kaynaklarda yukleyici kucuk surumu ister.
  */
 const isRemote = (src: unknown): src is string =>

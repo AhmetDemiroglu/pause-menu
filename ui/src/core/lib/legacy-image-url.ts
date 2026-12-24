@@ -15,6 +15,7 @@ const IMAGE_HOSTS = new Set([
     "cdn.cloudflare.steamstatic.com",
     "lh3.googleusercontent.com",
     "api.dicebear.com",
+    "i.pravatar.cc",
 ]);
 const LOCAL_FILE = /^\/(?:_next\/static\/media|assets)\/[\w./-]+$/;
 const DEFAULT_WIDTH = 640;
